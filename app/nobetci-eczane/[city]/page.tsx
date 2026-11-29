@@ -12,9 +12,7 @@ import { siteOrigin, ogImage } from "@/lib/site-config";
 import { CityGuideSearch } from "@/components/city-guide-search";
 import { SiteFooter } from "@/components/site-footer";
 import { notFound } from "next/navigation";
-import { listRegions, type ProvinceDTO } from "@/lib/regions";
-import { normalized, type PlacesResult } from "@/lib/places";
-import { pharmacyProvider } from "@/lib/providers/pharmacies";
+import { todaysDuty, turkeyDateLabel } from "@/lib/city-duty";
 import {
   pharmacyDisplayAddress,
   pharmacyDisplayName,
@@ -32,28 +30,6 @@ export function generateStaticParams() {
   return [] as { city: string }[];
 }
 
-/** Today's official duty list for the province, or null when no source answers (the page still renders). */
-async function todaysDuty(name: string): Promise<PlacesResult | null> {
-  try {
-    const provinces = (await listRegions()).regions as ProvinceDTO[];
-    const province = provinces.find(
-      (row) => normalized(row.name) === normalized(name),
-    );
-    if (!province) return null;
-    return await pharmacyProvider.search({
-      city: province.name,
-      lat: province.lat,
-      lng: province.lng,
-      radius: 2000,
-      category: "Eczane",
-      query: "",
-      demo: false,
-    });
-  } catch {
-    return null;
-  }
-}
-
 export async function generateMetadata({
   params,
 }: {
@@ -62,8 +38,13 @@ export async function generateMetadata({
   const { city: slug } = await params;
   const city = getCityGuide(slug);
   if (!city) return {};
-  const title = `${city.name} Nöbetçi Eczaneler — Bugün Açık Eczaneler | Şimdi Açık`;
-  const description = `${city.name} bugün ve bu gece nöbetçi eczaneler: adres, telefon ve harita. Güncel nöbet kaynaklarını kontrol edin; gitmeden önce telefonla teyit edin.`;
+  // Searches are for "today": the date and the count in the snippet tell the reader this list is current.
+  const date = turkeyDateLabel();
+  const count = (await todaysDuty(city.name))?.places.length ?? 0;
+  const title = `${city.name} Nöbetçi Eczane — Bugün ${date} Açık Eczaneler | Şimdi Açık`;
+  const description = count
+    ? `${city.name} bugün (${date}) ${count} nöbetçi eczane: adres, telefon ve harita. Liste resmî nöbet kaynaklarından; gitmeden önce telefonla teyit edin.`
+    : `${city.name} bugün ve bu gece nöbetçi eczaneler: adres, telefon ve harita. Güncel nöbet kaynaklarını kontrol edin; gitmeden önce telefonla teyit edin.`;
   const canonical = `/nobetci-eczane/${city.slug}`;
   return {
     title: { absolute: title },
