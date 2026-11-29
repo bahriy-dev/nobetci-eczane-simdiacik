@@ -42,10 +42,10 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   if (!data) return {};
   const { city, district, places } = data;
   const date = turkeyDateLabel();
-  const title = `${district.name} Nöbetçi Eczane — Bugün ${date} Açık Eczaneler (${city.name}) | Şimdi Açık`;
+  const title = `${city.name} ${district.name} Nöbetçi Eczane — Bugün ${date}, En Yakın Açık Eczaneler | Şimdi Açık`;
   const description = places.length
-    ? `${city.name} ${district.name} bugün (${date}) ${places.length} nöbetçi eczane: adres, telefon ve yol tarifi. Liste resmî nöbet kaynaklarından; gitmeden önce telefonla teyit edin.`
-    : `${city.name} ${district.name} nöbetçi eczaneler: bugünkü liste, adres, telefon ve yol tarifi. Gitmeden önce telefonla teyit edin.`;
+    ? `${date} ${city.name} ${district.name} nöbetçi eczaneler: bugün ${places.length} eczane nöbette. En yakın açık eczanenin adresi, telefonu ve yol tarifi; resmî nöbet kaynaklarından.`
+    : `${city.name} ${district.name} nöbetçi eczaneler: bugünkü liste, en yakın açık eczanenin adresi, telefonu ve yol tarifi. Gitmeden önce telefonla teyit edin.`;
   const canonical = `/nobetci-eczane/${city.slug}/${district.slug}`;
   return {
     title: { absolute: title },

@@ -13,6 +13,7 @@ import { CityGuideSearch } from "@/components/city-guide-search";
 import { SiteFooter } from "@/components/site-footer";
 import { notFound } from "next/navigation";
 import { todaysDuty, turkeyDateLabel } from "@/lib/city-duty";
+import { districtsOf, addressInDistrict } from "@/lib/district-guides";
 import {
   pharmacyDisplayAddress,
   pharmacyDisplayName,
@@ -41,9 +42,9 @@ export async function generateMetadata({
   // Searches are for "today": the date and the count in the snippet tell the reader this list is current.
   const date = turkeyDateLabel();
   const count = (await todaysDuty(city.name))?.places.length ?? 0;
-  const title = `${city.name} Nöbetçi Eczane — Bugün ${date} Açık Eczaneler | Şimdi Açık`;
+  const title = `${city.name} Nöbetçi Eczane Listesi — Bugün ${date}, En Yakın Açık Eczaneler | Şimdi Açık`;
   const description = count
-    ? `${city.name} bugün (${date}) ${count} nöbetçi eczane: adres, telefon ve harita. Liste resmî nöbet kaynaklarından; gitmeden önce telefonla teyit edin.`
+    ? `${date} ${city.name} nöbetçi eczaneler: bugün ${count} eczane nöbette. İlçe ilçe en yakın açık eczanenin adresi, telefonu ve yol tarifi; resmî nöbet kaynaklarından.`
     : `${city.name} bugün ve bu gece nöbetçi eczaneler: adres, telefon ve harita. Güncel nöbet kaynaklarını kontrol edin; gitmeden önce telefonla teyit edin.`;
   const canonical = `/nobetci-eczane/${city.slug}`;
   return {
@@ -123,6 +124,7 @@ export default async function CityGuidePage({
   };
 
   const otherCities = cityGuides.filter((item) => item.slug !== city.slug);
+  const districts = districtsOf(city.slug).map((d) => ({ ...d, count: (duty?.places ?? []).filter((p) => addressInDistrict(p.address, d.name)).length }));
 
   const cityFaqs = [
     {
@@ -277,6 +279,21 @@ export default async function CityGuidePage({
             ))}
           </div>
         </section>
+
+        {/* Districts: every district guide of the province, with today's count where the list names it */}
+        {districts.length > 0 && (
+          <nav className="city-guide-related" aria-label={`${city.name} ilçeleri`}>
+            <h2>{city.name} İlçelerine Göre Nöbetçi Eczaneler</h2>
+            <div className="city-related-grid">
+              {districts.map((d) => (
+                <Link href={`/nobetci-eczane/${city.slug}/${d.slug}`} key={d.slug} className="city-related-card">
+                  <span>{d.name}{d.count ? ` · ${d.count} eczane` : ""}</span>
+                  <ChevronRight size={16} />
+                </Link>
+              ))}
+            </div>
+          </nav>
+        )}
 
         {/* Related Cities Navigation */}
         <nav
