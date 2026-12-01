@@ -26,6 +26,7 @@ import {
   ExternalLink,
   ArrowUpRight,
   Rabbit,
+  Clock,
   Share2,
 } from "lucide-react";
 import {
@@ -866,27 +867,25 @@ export default function Home() {
                     <strong>{location.label.split(",")[0]}</strong>
                     <span>
                       {location.label.split(",").slice(1).join(",").trim()}
-                      {location.label.includes(",") && (
-                        <span aria-hidden="true"> · </span>
-                      )}
-                      {data?.fetchedAt &&
-                      Number.isFinite(Date.parse(data.fetchedAt)) ? (
-                        <span title={data.source}>
-                          Son kontrol{" "}
-                          <time dateTime={data.fetchedAt}>
-                            {new Date(data.fetchedAt).toLocaleString("tr-TR", {
-                              timeZone: "Europe/Istanbul",
-                              day: "2-digit",
-                              month: "short",
-                              hour: "2-digit",
-                              minute: "2-digit",
-                            })}
-                          </time>
-                        </span>
-                      ) : (
-                        "Liste güncelleniyor…"
-                      )}
                     </span>
+                    {data?.fetchedAt &&
+                    Number.isFinite(Date.parse(data.fetchedAt)) ? (
+                      <span className="rc-updated" title={data.source}>
+                        <Clock size={11} aria-hidden="true" />
+                        Son kontrol{" "}
+                        <time dateTime={data.fetchedAt}>
+                          {new Date(data.fetchedAt).toLocaleString("tr-TR", {
+                            timeZone: "Europe/Istanbul",
+                            day: "2-digit",
+                            month: "short",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
+                        </time>
+                      </span>
+                    ) : (
+                      <span className="rc-updated">Liste güncelleniyor…</span>
+                    )}
                   </div>
                   <button
                     type="button"
@@ -1466,7 +1465,7 @@ export default function Home() {
       <Sheet open={filterOpen} onOpenChange={setFilterOpen}>
         <SheetContent side="bottom" className="filter-sheet">
           <SheetTitle>Eczane filtreleri</SheetTitle>
-          <SheetDescription>
+          <SheetDescription className="sr-only">
             Arama mesafesini ve telefon bilgisini seç.
           </SheetDescription>
           <div>{controls}</div>

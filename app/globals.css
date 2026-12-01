@@ -2970,8 +2970,7 @@ h1, h2, h3, p {
     align-self: flex-start;
   }
   .detail-sheet,
-  .menu-sheet,
-  .filter-sheet {
+  .menu-sheet {
     top: auto !important;
     left: 8px !important;
     right: 8px !important;

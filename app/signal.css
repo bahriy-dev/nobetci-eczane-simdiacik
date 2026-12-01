@@ -814,3 +814,28 @@ a { color: inherit; }
 @media (prefers-reduced-motion: reduce) {
   .distance-options, .distance-options button, .distance-toggle svg { transition: none; }
 }
+
+/* ---------- Filtre paneli: ortada küçük popup ---------- */
+.filter-sheet {
+  top: 50% !important; left: 50% !important; right: auto !important; bottom: auto !important;
+  translate: none !important; transform: translate(-50%, -50%) !important;
+  width: min(360px, calc(100vw - 32px)) !important; max-width: none !important; height: auto !important;
+  padding: 22px !important; gap: 12px !important;
+  border: 1px solid var(--border) !important; border-radius: 22px !important;
+  box-shadow: 0 24px 60px #4c3bb033 !important;
+}
+.filter-sheet > [data-slot="sheet-title"] { margin: 0 40px 4px 0 !important; font-size: 19px !important; font-weight: 700 !important; letter-spacing: -0.02em; }
+.filter-sheet > div:not([data-slot]) { display: grid !important; gap: 10px !important; margin: 4px 0 6px !important; }
+.filter-sheet .switch-label {
+  display: flex; align-items: center; justify-content: space-between; flex-direction: row-reverse; gap: 10px;
+  min-height: 44px; padding: 0 14px; border: 1px solid var(--border); border-radius: 12px; font-size: 14px; font-weight: 600;
+}
+.filter-sheet .filter-select { width: 100% !important; min-height: 44px !important; border-radius: 12px !important; font-size: 14px !important; }
+.filter-sheet .primary { min-height: 46px; border-radius: 999px; font-size: 15px; }
+.filter-sheet .clear-filters { min-height: 32px; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
+.filter-sheet [data-slot="sheet-close"] { top: 16px !important; right: 16px !important; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 999px; background: var(--secondary); opacity: 1; }
+.rc-location-body .rc-updated {
+  display: inline-flex; align-items: center; gap: 4px; width: fit-content; margin-top: 4px;
+  padding: 2px 8px; border: 1px solid var(--border); border-radius: 999px; background: var(--secondary);
+  font-size: 11px; font-weight: 600; color: var(--muted-foreground); white-space: nowrap;
+}
