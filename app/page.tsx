@@ -806,81 +806,26 @@ export default function Home() {
           <h1 className="sr-only">Yakınındaki nöbetçi eczaneleri bul</h1>
         )}
         {!locationChosen && (
-          <section className="desk" aria-labelledby="location-start-title">
-            <div className="desk-copy">
-              <p className="desk-kicker">
-                <span className="live-dot" aria-hidden="true" />
-                Bugünün nöbeti
-              </p>
-              <h1 id="location-start-title">
-                Yakınındaki nöbetçi eczaneyi bul.
-              </h1>
-              <p>
-                Konumunu kullan ya da ilini seç. Liste resmî nöbet
-                kaynaklarından gelir; gitmeden önce telefonla teyit et.
-              </p>
-              <div className="location-start-actions">
-                <button
-                  className="primary"
-                  disabled={locationPending}
-                  onClick={requestDeviceLocation}
-                >
-                  <LocateFixed size={17} />
-                  {locationPending ? "Konum aranıyor…" : "Konumumu kullan"}
-                </button>
-                <button
-                  className="location-manual"
-                  onClick={() => {
-                    setLocationTab("region");
-                    setLocOpen(true);
-                  }}
-                >
-                  İl / ilçe seç
-                </button>
-              </div>
-              <p className="signal-note">
-                <MapPin size={13} /> Konum paylaşmadan il ve ilçe seçebilirsin.
-              </p>
-            </div>
-            <aside className="desk-panel" aria-label="Nasıl çalışır">
-              <ol>
-                <li>
-                  <span className="step-index">1</span>
-                  <span>
-                    <b>Konum</b>
-                    Cihazın ya da seçtiğin ilçe.
-                  </span>
-                </li>
-                <li>
-                  <span className="step-index">2</span>
-                  <span>
-                    <b>Liste</b>
-                    Bugünün kayıtları, en yakından.
-                  </span>
-                </li>
-                <li>
-                  <span className="step-index">3</span>
-                  <span>
-                    <b>Teyit</b>
-                    Önce ara, sonra yol tarifi al.
-                  </span>
-                </li>
-              </ol>
-            </aside>
-            <nav className="signal-cities" aria-label="Popüler şehirler">
-              <span>Şehrinden başla</span>
-              {[
-                ["istanbul", "İstanbul"],
-                ["ankara", "Ankara"],
-                ["izmir", "İzmir"],
-                ["bursa", "Bursa"],
-                ["antalya", "Antalya"],
-              ].map(([slug, name]) => (
-                <Link key={slug} href={"/nobetci-eczane/" + slug}>
-                  {name}
-                </Link>
-              ))}
-            </nav>
+          <section className="start" aria-labelledby="location-start-title">
+            <h1 id="location-start-title">Nöbetçi eczane bul</h1>
+            <p>Sana en yakın açık eczaneyi hemen gösterelim.</p>
+            <button
+              className="primary start-primary"
+              disabled={locationPending}
+              onClick={requestDeviceLocation}
+            >
+              <LocateFixed size={19} />
+              {locationPending ? "Konum aranıyor…" : "Konumumu kullan"}
+            </button>
+            <button
+              className="start-manual"
+              onClick={() => {
+                setLocationTab("region");
+                setLocOpen(true);
+              }}
+            >
+              ya da il / ilçe seç
+            </button>
             {geoState && (
               <p className="location-start-status" role="status">
                 {geoState}
@@ -931,52 +876,70 @@ export default function Home() {
                   </button>
                 </div>
               </div>
-              <div className="results-context-card">
-                <span className="results-context-icon" aria-hidden="true">
-                  <MapPin size={19} />
-                </span>
-                <div className="results-context-body">
-                  <strong>{location.label}</strong>
-                  {data?.fetchedAt &&
-                  Number.isFinite(Date.parse(data.fetchedAt)) ? (
-                    <span
-                      className="results-context-updated"
-                      title={data.source}
-                    >
-                      Son kontrol <span aria-hidden="true">·</span>{" "}
-                      <time dateTime={data.fetchedAt}>
-                        {new Date(data.fetchedAt).toLocaleString("tr-TR", {
-                          timeZone: "Europe/Istanbul",
-                          day: "2-digit",
-                          month: "short",
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        })}
-                      </time>
+              <div className="results-cards">
+                <div className="rc-location">
+                  <span className="rc-location-icon" aria-hidden="true">
+                    <MapPin size={18} />
+                  </span>
+                  <div className="rc-location-body">
+                    <strong>{location.label.split(",")[0]}</strong>
+                    <span>
+                      {location.label.split(",").slice(1).join(",").trim()}
+                      {location.label.includes(",") && (
+                        <span aria-hidden="true"> · </span>
+                      )}
+                      {data?.fetchedAt &&
+                      Number.isFinite(Date.parse(data.fetchedAt)) ? (
+                        <span title={data.source}>
+                          Son kontrol{" "}
+                          <time dateTime={data.fetchedAt}>
+                            {new Date(data.fetchedAt).toLocaleString("tr-TR", {
+                              timeZone: "Europe/Istanbul",
+                              day: "2-digit",
+                              month: "short",
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })}
+                          </time>
+                        </span>
+                      ) : (
+                        "Liste güncelleniyor…"
+                      )}
                     </span>
-                  ) : (
-                    <span className="results-context-updated">
-                      Liste güncelleniyor…
-                    </span>
-                  )}
+                  </div>
+                  <button
+                    type="button"
+                    className="rc-change"
+                    onClick={() => setLocOpen(true)}
+                  >
+                    Değiştir
+                  </button>
                 </div>
-              </div>
-              <div className="results-summary" aria-live="polite">
-                <span className="results-count">
-                  {loading
-                    ? "Aranıyor…"
-                    : error
-                      ? "Liste alınamadı"
-                      : unsupported
-                        ? "Resmî liste"
-                        : results.length + " eczane"}
-                </span>
+                <div className="rc-stat rc-count" aria-live="polite">
+                  <b>
+                    {loading
+                      ? "…"
+                      : error
+                        ? "—"
+                        : unsupported
+                          ? "Resmî"
+                          : results.length}
+                  </b>
+                  <span>
+                    {loading
+                      ? "Aranıyor"
+                      : error
+                        ? "Liste alınamadı"
+                        : unsupported
+                          ? "nöbet listesi"
+                          : "nöbetçi eczane"}
+                  </span>
+                </div>
                 {!provinceOverview && !loading && results[0] && (
-                  <span
-                    className="results-nearest"
+                  <div
+                    className="rc-stat"
                     title="Doğrudan ölçülen yaklaşık mesafe; yol uzunluğu farklı olabilir."
                   >
-                    <span>En yakın</span>
                     <b>
                       {distance(
                         results.reduce((a, b) =>
@@ -984,7 +947,8 @@ export default function Home() {
                         ),
                       )}
                     </b>
-                  </span>
+                    <span>en yakın eczane</span>
+                  </div>
                 )}
               </div>
               </div>

@@ -152,25 +152,22 @@ export function AnalyticsConsent() {
           aria-describedby="consent-description"
           role="region"
         >
-          <div className="consent-copy">
-            <b>Gizlilik tercihin</b>
-            <p id="consent-description">
-              Gerekli depolama siteyi çalıştırır. Analitik etiketleri yalnızca
-              izin verirsen yüklenir. <a href="/cerez-politikasi">Ayrıntılar</a>
-            </p>
-          </div>
+          <p className="consent-copy" id="consent-description">
+            Analitik çerezlere izin veriyor musun?{" "}
+            <a href="/cerez-politikasi">Ayrıntılar</a>
+          </p>
           <div className="consent-actions">
             <button
               className="consent-essential"
               onClick={() => choose("essential")}
             >
-              Yalnızca gerekli
+              Reddet
             </button>
             <button
               className="consent-analytics"
               onClick={() => choose("analytics")}
             >
-              Analitiğe izin ver
+              Kabul et
             </button>
           </div>
         </aside>

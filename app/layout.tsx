@@ -1,16 +1,11 @@
 import type { Metadata, Viewport } from "next";
-import { Fraunces, Outfit } from "next/font/google";
+import { Plus_Jakarta_Sans } from "next/font/google";
 import { AnalyticsConsent } from "@/components/analytics-consent";
 import { siteOrigin, siteDescription, siteIndexable } from "@/lib/site-config";
 import "./globals.css";
 import "./signal.css";
 
-const display = Fraunces({
-  subsets: ["latin", "latin-ext"],
-  display: "swap",
-  variable: "--font-display-file",
-});
-const sans = Outfit({
+const sans = Plus_Jakarta_Sans({
   subsets: ["latin", "latin-ext"],
   display: "swap",
   variable: "--font-sans-file",
@@ -18,7 +13,7 @@ const sans = Outfit({
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#0d6b3f",
+  themeColor: "#047857",
 };
 export const metadata: Metadata = {
   metadataBase: new URL(siteOrigin),
@@ -110,7 +105,7 @@ export default function RootLayout({
   return (
     <html
       lang="tr"
-      className={`${display.variable} ${sans.variable}`}
+      className={sans.variable}
       suppressHydrationWarning
     >
       <head>
