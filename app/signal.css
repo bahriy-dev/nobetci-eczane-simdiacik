@@ -1,27 +1,27 @@
 /* Şimdi Açık — single visual system. Unlayered so it wins over the legacy layer. */
 
 :root {
-  --background: #f6faf8;
-  --foreground: #1d2939;
+  --background: #fafaff;
+  --foreground: #1e1b2e;
   --card: #ffffff;
-  --card-foreground: #1d2939;
+  --card-foreground: #1e1b2e;
   --popover: #ffffff;
-  --popover-foreground: #1d2939;
-  --primary: #0b805b;
+  --popover-foreground: #1e1b2e;
+  --primary: #6d5bd0;
   --primary-foreground: #ffffff;
-  --secondary: #edf5f1;
-  --secondary-foreground: #1d2939;
-  --muted: #edf5f1;
-  --muted-foreground: #667085;
-  --accent: #e2f5eb;
-  --accent-foreground: #0a6b4b;
-  --destructive: #b42318;
-  --border: #e3ece7;
-  --input: #e3ece7;
-  --ring: #0b805b;
+  --secondary: #f3f1fb;
+  --secondary-foreground: #1e1b2e;
+  --muted: #f3f1fb;
+  --muted-foreground: #6b6880;
+  --accent: #ede9fe;
+  --accent-foreground: #4c3bb0;
+  --destructive: #c2410c;
+  --border: #e8e5f3;
+  --input: #e8e5f3;
+  --ring: #6d5bd0;
   --radius: 14px;
-  --shadow-soft: 0 1px 2px #18181b0d, 0 4px 16px #18181b0a;
-  --shadow-float: 0 12px 40px #18181b1f;
+  --shadow-soft: 0 1px 2px #1e1b2e0d, 0 4px 16px #4c3bb00d;
+  --shadow-float: 0 12px 40px #1e1b2e24;
   --font-sans: var(--font-sans-file), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-display: var(--font-sans);
   --page: 1180px;
@@ -29,24 +29,24 @@
 }
 
 .dark {
-  --background: #0d1311;
-  --foreground: #f4f4f5;
-  --card: #141c19;
-  --card-foreground: #f4f4f5;
-  --popover: #141c19;
-  --popover-foreground: #f4f4f5;
-  --primary: #5fd4a2;
-  --primary-foreground: #05281b;
-  --secondary: #1a2420;
-  --secondary-foreground: #f4f4f5;
-  --muted: #1a2420;
-  --muted-foreground: #a1a1aa;
-  --accent: #143026;
-  --accent-foreground: #a6f0cb;
-  --destructive: #f97066;
-  --border: #24302b;
-  --input: #24302b;
-  --ring: #5fd4a2;
+  --background: #110f1a;
+  --foreground: #f1effa;
+  --card: #1a1726;
+  --card-foreground: #f1effa;
+  --popover: #1a1726;
+  --popover-foreground: #f1effa;
+  --primary: #a99cf5;
+  --primary-foreground: #1a1430;
+  --secondary: #231f33;
+  --secondary-foreground: #f1effa;
+  --muted: #231f33;
+  --muted-foreground: #a6a1b8;
+  --accent: #2a2347;
+  --accent-foreground: #ddd6fe;
+  --destructive: #fb923c;
+  --border: #2e2942;
+  --input: #2e2942;
+  --ring: #a99cf5;
   --shadow-soft: 0 1px 2px #0000004d;
   --shadow-float: 0 16px 48px #00000080;
   color-scheme: dark;
@@ -322,15 +322,7 @@ a { color: inherit; }
 }
 .pin-index { color: var(--primary-foreground); }
 
-.simple-footer {
-  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 24px;
-  padding: 20px 0 28px; border-top: 1px solid var(--border);
-  color: var(--muted-foreground); font-size: 13px;
-}
-.simple-footer-note { margin: 0; }
-.simple-footer-links { display: flex; flex-wrap: wrap; gap: 4px 16px; }
-.simple-footer-links a { text-decoration: none; }
-.simple-footer-links a:hover { color: var(--foreground); }
+
 
 .floating-map {
   display: none; position: fixed; z-index: 35; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom));
@@ -587,8 +579,6 @@ a { color: inherit; }
 .city-related-card:hover { border-color: var(--primary); color: var(--primary); }
 
 /* Küçük ayrıntı yazıları */
-.simple-footer { padding: 18px 0 24px; font-size: 12px; letter-spacing: 0.01em; }
-.simple-footer-links { gap: 4px 14px; }
 .location-start-status, .quiet { font-size: 13px; }
 
 /* Çerez bandı: tek satır, küçük */
@@ -657,7 +647,7 @@ a { color: inherit; }
 .pharmacy-actions .directions-button { background: var(--card); color: var(--foreground); border-color: var(--border); }
 .pharmacy-actions svg { width: 15px; height: 15px; }
 .pharmacy-card:hover, .pharmacy-card.highlight { border-color: color-mix(in srgb, var(--primary) 45%, var(--border)); box-shadow: var(--shadow-soft); }
-.quick-distances button.on { background: var(--card); color: var(--accent-foreground); box-shadow: 0 1px 3px #1d293914; font-weight: 700; }
+.quick-distances button.on { background: var(--card); color: var(--accent-foreground); box-shadow: 0 1px 3px #1e1b2e14; font-weight: 700; }
 .floating-map { background: var(--card); border: 1px solid var(--border); }
 .floating-map button { min-height: 40px; color: var(--muted-foreground); font-size: 14px; }
 .floating-map button.on { background: var(--accent); color: var(--accent-foreground); }
@@ -704,4 +694,123 @@ a { color: inherit; }
   .rc-location { grid-column: 1 / -1; }
   .rc-stat { padding: 10px 14px; border-radius: 14px; }
   .rc-stat b { font-size: 18px; }
+}
+
+/* ---------- Altbilgi ---------- */
+.simple-footer {
+  display: grid; justify-items: center; gap: 10px; text-align: center;
+  margin-top: 24px; padding: 28px 0 32px; border-top: 1px solid var(--border);
+  color: var(--muted-foreground); font-size: 12px;
+}
+.simple-footer a { text-decoration: none; }
+.simple-footer-note {
+  display: inline-flex; align-items: center; gap: 6px; margin: 0; padding: 6px 12px;
+  border-radius: 999px; background: var(--accent); color: var(--accent-foreground); font-weight: 600;
+}
+.simple-footer-note a { font-weight: 750; }
+.simple-footer-main { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 20px; }
+.simple-footer-main a { color: var(--foreground); font-size: 13px; font-weight: 600; }
+.simple-footer-main a:hover, .simple-footer-legal a:hover { color: var(--primary); }
+.simple-footer-legal { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 0; }
+.simple-footer-legal > * + *::before { content: "·"; margin: 0 8px; opacity: 0.6; }
+@media (max-width: 800px) { .simple-footer { padding-bottom: 96px; } }
+
+/* ---------- Konum penceresi: ortada küçük popup (her ekranda) ---------- */
+.location-dialog {
+  top: 50% !important; left: 50% !important; right: auto !important; bottom: auto !important;
+  translate: none !important; transform: translate(-50%, -50%) !important;
+  width: min(400px, calc(100vw - 32px)) !important; max-width: none !important;
+  max-height: calc(100dvh - 48px) !important;
+  padding: 22px !important; border-radius: 22px !important;
+  box-shadow: 0 24px 60px #4c3bb033 !important;
+}
+.location-dialog .panel-close {
+  top: 14px; right: 14px; width: 34px; height: 34px; min-height: 34px; padding: 0;
+  border: 0; border-radius: 999px; background: var(--secondary);
+}
+.location-dialog .panel-close svg { width: 16px; height: 16px; }
+.location-panel-heading { gap: 12px; margin: 0 40px 16px 0; padding-right: 0; }
+.location-panel-heading > span {
+  width: 40px; height: 40px; flex: none; border-radius: 12px;
+  display: grid; place-items: center; background: var(--accent); color: var(--accent-foreground);
+}
+.location-panel-heading > span svg { width: 20px; height: 20px; }
+.location-panel-heading h2 { font-size: 19px !important; font-weight: 700 !important; letter-spacing: -0.02em; }
+.location-panel-heading p { margin-top: 2px; font-size: 13px; }
+.location-dialog .location-gps {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 0 16px;
+  border: 0; border-radius: 14px; background: var(--primary); color: var(--primary-foreground);
+  font-size: 15px; font-weight: 700;
+}
+.location-dialog .location-gps span { flex: 1; text-align: left; }
+.location-dialog .location-privacy { margin: 8px 2px 0; font-size: 11.5px; line-height: 1.45; }
+.location-dialog .location-tabs { margin: 16px 0 12px; }
+.location-dialog .location-tabs button { min-height: 36px; font-size: 13px; }
+.location-dialog .region-selects label, .location-dialog label { font-size: 12px; }
+.location-dialog select, .location-dialog input:not([type="checkbox"]) { min-height: 42px !important; font-size: 14px !important; border-radius: 12px !important; }
+.location-dialog .region-picker > .primary { min-height: 44px !important; border-radius: 12px !important; font-size: 14px !important; }
+.location-dialog .remember-region, .location-dialog .forget-location { font-size: 12px; margin-top: 12px; }
+.location-dialog .forget-location { text-decoration: underline; text-underline-offset: 3px; }
+.brand-name > span, .dark .brand-name > span { background: none; -webkit-text-fill-color: currentColor; color: var(--primary); }
+.location-dialog .region-search-label, .location-recovery .region-search-label, .location-dialog .region-search-empty { display: none !important; }
+.location-panel-heading { margin-bottom: 14px; }
+.location-panel-heading > div { display: flex; align-items: center; min-height: 40px; }
+
+/* ---------- Özet: küçük hap etiketler ---------- */
+.results-cards { display: flex; flex-wrap: wrap; gap: 8px; }
+.results-cards .rc-location { flex: 1 1 100%; }
+.results-cards .rc-stat {
+  flex: none; flex-direction: row; align-items: baseline; gap: 5px;
+  padding: 6px 12px; border: 0; border-radius: 999px; background: var(--accent);
+}
+.results-cards .rc-stat b { font-size: 13px; font-weight: 750; letter-spacing: 0; color: var(--accent-foreground); }
+.results-cards .rc-stat span { font-size: 12px; color: var(--accent-foreground); opacity: 0.85; }
+.results-cards .rc-near { flex-direction: row-reverse; background: var(--secondary); }
+.results-cards .rc-near b, .results-cards .rc-near span { color: var(--foreground); }
+.results-cards .rc-near span { color: var(--muted-foreground); opacity: 1; }
+@media (max-width: 800px) {
+  .results-cards .rc-stat { padding: 5px 11px; border-radius: 999px; }
+  .results-cards .rc-stat b { font-size: 13px; }
+}
+
+/* ---------- Mesafe: küçük çipler ---------- */
+.quick-distances {
+  display: flex !important; flex-wrap: nowrap; gap: 6px; width: auto !important;
+  padding: 0 !important; background: transparent !important; border: 0 !important; box-shadow: none !important;
+}
+.quick-distances button {
+  flex: none !important; min-height: 32px !important; height: 32px; padding: 0 12px !important;
+  border: 1px solid var(--border) !important; border-radius: 999px !important;
+  background: var(--card) !important; color: var(--muted-foreground) !important;
+  font-size: 13px !important; font-weight: 600 !important; box-shadow: none !important;
+}
+.quick-distances button:hover:not(.on) { color: var(--foreground) !important; border-color: color-mix(in srgb, var(--primary) 35%, var(--border)) !important; }
+.quick-distances button.on {
+  background: var(--accent) !important; color: var(--accent-foreground) !important;
+  border-color: transparent !important; font-weight: 700 !important;
+}
+.distance-toolbar { justify-self: start; }
+
+/* ---------- Tavşanlı mesafe seçici ---------- */
+.distance-picker { display: flex; align-items: center; gap: 6px; }
+.distance-toggle {
+  display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px;
+  border: 0; border-radius: 999px; background: var(--accent); color: var(--accent-foreground);
+  font-size: 13px; font-weight: 700; transition: transform 0.15s ease;
+}
+.distance-toggle svg { transition: transform 0.3s ease; }
+.distance-toggle:hover svg, .distance-picker.open .distance-toggle svg { transform: translateY(-2px) rotate(-8deg); }
+.distance-toggle:active { transform: scale(0.96); }
+.distance-options { display: flex; gap: 6px; overflow: hidden; max-width: 0; transition: max-width 0.3s ease; }
+.distance-picker.open .distance-options { max-width: 260px; }
+.distance-options button {
+  flex: none; height: 32px; padding: 0 12px; border: 1px solid var(--border); border-radius: 999px;
+  background: var(--card); color: var(--muted-foreground); font-size: 13px; font-weight: 600;
+  opacity: 0; transform: translateX(-10px) scale(0.9);
+  transition: opacity 0.2s ease, transform 0.25s ease, color 0.15s, border-color 0.15s;
+}
+.distance-picker.open .distance-options button { opacity: 1; transform: none; }
+.distance-options button:hover { color: var(--accent-foreground); border-color: color-mix(in srgb, var(--primary) 40%, var(--border)); }
+@media (prefers-reduced-motion: reduce) {
+  .distance-options, .distance-options button, .distance-toggle svg { transition: none; }
 }

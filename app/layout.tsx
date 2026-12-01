@@ -13,7 +13,7 @@ const sans = Plus_Jakarta_Sans({
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#047857",
+  themeColor: "#6d5bd0",
 };
 export const metadata: Metadata = {
   metadataBase: new URL(siteOrigin),
@@ -108,14 +108,6 @@ export default function RootLayout({
       className={sans.variable}
       suppressHydrationWarning
     >
-      <head>
-        <script
-          dangerouslySetInnerHTML={{
-            __html:
-              "(function(){var dark=matchMedia('(prefers-color-scheme: dark)').matches;try{var value=localStorage.getItem('simdiacik-theme');dark=value==='dark'||(value!=='light'&&dark);}catch{}document.documentElement.classList.toggle('dark',dark);})();",
-          }}
-        />
-      </head>
       <body>
         <script
           type="application/ld+json"

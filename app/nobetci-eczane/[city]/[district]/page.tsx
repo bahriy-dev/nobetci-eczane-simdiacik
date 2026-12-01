@@ -179,7 +179,7 @@ export default async function DistrictGuidePage({ params }: { params: Params }) 
         </nav>
       </main>
 
-      <SiteFooter sourceUrl={official?.url ?? city.source.url} />
+      <SiteFooter />
     </>
   );
 }

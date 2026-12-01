@@ -316,7 +316,7 @@ export default async function CityGuidePage({
         </nav>
       </main>
 
-      <SiteFooter sourceUrl={city.source.url} />
+      <SiteFooter />
     </>
   );
 }

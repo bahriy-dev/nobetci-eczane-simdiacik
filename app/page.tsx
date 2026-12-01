@@ -15,8 +15,6 @@ import {
   Search,
   MapPin,
   Pill,
-  Moon,
-  Sun,
   SlidersHorizontal,
   Map,
   LayoutList,
@@ -27,6 +25,7 @@ import {
   ChevronDown,
   ExternalLink,
   ArrowUpRight,
+  Rabbit,
   Share2,
 } from "lucide-react";
 import {
@@ -89,10 +88,6 @@ import {
 } from "@/lib/saved-region";
 import { useSearchFilters } from "@/lib/use-search-filters";
 import {
-  subscribeTheme,
-  readTheme,
-  serverTheme,
-  writeTheme,
   subscribeNetwork,
   readNetwork,
   serverNetwork,
@@ -152,10 +147,10 @@ export default function Home() {
     [now, setNow] = useState(() => Date.now()),
     [limit, setLimit] = useState(8),
     [focused, setFocused] = useState<string | null>(null),
-    [helpOpen, setHelpOpen] = useState(false);
+    [helpOpen, setHelpOpen] = useState(false),
+    [distanceOpen, setDistanceOpen] = useState(false);
   const locationChosen = Boolean(location.city);
-  const dark = useSyncExternalStore(subscribeTheme, readTheme, serverTheme),
-    online = useSyncExternalStore(subscribeNetwork, readNetwork, serverNetwork);
+  const online = useSyncExternalStore(subscribeNetwork, readNetwork, serverNetwork);
   const wasOnline = useRef(online);
   const wideScreen = useSyncExternalStore(
     subscribeWideScreen,
@@ -415,10 +410,6 @@ export default function Home() {
     return () => clearTimeout(t);
   }, [query]);
   useEffect(() => {
-    if (dark === readTheme())
-      document.documentElement.classList.toggle("dark", dark);
-  }, [dark]);
-  useEffect(() => {
     if (!location.city) return;
     const controller = new AbortController();
     fetchJsonWithRetry<PlacesResult>(
@@ -583,7 +574,6 @@ export default function Home() {
   );
   const pharmacySource = getPharmacySource(location.city);
   const sourceLinkLabel = "Nöbet listesini aç";
-  const changeTheme = () => writeTheme(!dark);
   const clearFilters = () => {
     updateFilters({
       query: "",
@@ -792,13 +782,6 @@ export default function Home() {
             </span>
             <ChevronDown size={14} />
           </button>
-          <button
-            className="icon"
-            onClick={changeTheme}
-            aria-label={dark ? "Açık temaya geç" : "Koyu temaya geç"}
-          >
-            {dark ? <Sun size={19} /> : <Moon size={19} />}
-          </button>
         </div>
       </header>
       <main className="pharmacy-main" id="eczaneler" tabIndex={-1}>
@@ -826,11 +809,9 @@ export default function Home() {
             >
               ya da il / ilçe seç
             </button>
-            {geoState && (
-              <p className="location-start-status" role="status">
-                {geoState}
-              </p>
-            )}
+            <p className="sr-only" role="status">
+              {geoState}
+            </p>
           </section>
         )}
         {!locationChosen && geoState && !locationPending && (
@@ -937,7 +918,7 @@ export default function Home() {
                 </div>
                 {!provinceOverview && !loading && results[0] && (
                   <div
-                    className="rc-stat"
+                    className="rc-stat rc-near"
                     title="Doğrudan ölçülen yaklaşık mesafe; yol uzunluğu farklı olabilir."
                   >
                     <b>
@@ -947,7 +928,7 @@ export default function Home() {
                         ),
                       )}
                     </b>
-                    <span>en yakın eczane</span>
+                    <span>en yakın</span>
                   </div>
                 )}
               </div>
@@ -1021,20 +1002,39 @@ export default function Home() {
               ) : (
                 <div className="distance-toolbar">
                   <div
-                    className="quick-distances"
+                    className={"distance-picker" + (distanceOpen ? " open" : "")}
                     role="group"
-                    aria-label="Hızlı mesafe filtreleri"
+                    aria-label="Arama mesafesi"
                   >
-                    {["2", "5", "10", "20"].map((v) => (
-                      <button
-                        key={v}
-                        aria-pressed={radius === v}
-                        className={radius === v ? "on" : ""}
-                        onClick={() => changeRadius(v)}
-                      >
-                        {v} km
-                      </button>
-                    ))}
+                    <button
+                      type="button"
+                      className="distance-toggle"
+                      aria-expanded={distanceOpen}
+                      aria-controls="distance-options"
+                      aria-label={`Mesafe ${radius} km. Değiştir`}
+                      onClick={() => setDistanceOpen((open) => !open)}
+                    >
+                      <Rabbit size={14} aria-hidden="true" />
+                      <span>{radius} km</span>
+                    </button>
+                    <div className="distance-options" id="distance-options">
+                      {["2", "5", "10", "20"]
+                        .filter((v) => v !== radius)
+                        .map((v, i) => (
+                          <button
+                            key={v}
+                            type="button"
+                            tabIndex={distanceOpen ? 0 : -1}
+                            style={{ transitionDelay: distanceOpen ? `${i * 40}ms` : "0ms" }}
+                            onClick={() => {
+                              changeRadius(v);
+                              setDistanceOpen(false);
+                            }}
+                          >
+                            {v} km
+                          </button>
+                        ))}
+                    </div>
                     {(query || hasPhone) && (
                       <button className="clear-quick" onClick={clearFilters}>
                         Filtreleri temizle <X size={12} />
@@ -1255,23 +1255,7 @@ export default function Home() {
           </section>
         )}
       </main>
-      <SiteFooter
-        sourceUrl={pharmacySource.url}
-        onDiscover={() => {
-          if (!locationChosen) setLocOpen(true);
-          else document.getElementById("eczaneler")?.scrollIntoView();
-        }}
-        onMap={() => {
-          if (!locationChosen) {
-            setLocOpen(true);
-            return;
-          }
-          setMapMobile(true);
-          document.getElementById("eczaneler")?.scrollIntoView();
-        }}
-        onLocation={() => setLocOpen(true)}
-        onHelp={() => setHelpOpen(true)}
-      />
+      <SiteFooter />
       {locationChosen && (
         <div className="floating-map" role="group" aria-label="Sonuç görünümü">
           <button
@@ -1300,7 +1284,6 @@ export default function Home() {
         }}
       >
         <DialogContent
-          responsiveBottom
           className="location-dialog"
           onOpenAutoFocus={() => {
             locationOpener.current =
@@ -1317,7 +1300,6 @@ export default function Home() {
           }}
           showCloseButton={false}
         >
-          <div className="panel-handle" aria-hidden="true" />
           <button
             className="panel-close"
             onClick={closeLocation}
@@ -1331,8 +1313,8 @@ export default function Home() {
             </span>
             <div>
               <DialogTitle>Konumunu seç</DialogTitle>
-              <DialogDescription>
-                Yakınındaki eczaneleri görmek için konumunu kullan.
+              <DialogDescription className="sr-only">
+                Konumunu kullan ya da il ve ilçe seç.
               </DialogDescription>
             </div>
           </div>
@@ -1347,15 +1329,6 @@ export default function Home() {
             </span>
             <ArrowUpRight size={17} />
           </button>
-          <p className="location-privacy">
-            Konumun eczane araması ve bölgeyi belirlemek için kullanılır.{" "}
-            <a href="/kvkk">KVKK</a> · <a href="/gizlilik">Gizlilik</a>
-          </p>
-          {geoState && (
-            <p className="quiet" role="status">
-              {geoState}
-            </p>
-          )}
           <div
             className="location-tabs"
             role="tablist"
@@ -1400,7 +1373,7 @@ export default function Home() {
                     if (!event.target.checked) clearSavedRegion();
                   }}
                 />
-                Bu bölgeyi bu cihazda hatırla
+                Bu bölgeyi hatırla
               </label>
             </div>
           ) : (
@@ -1458,9 +1431,11 @@ export default function Home() {
               </div>
             </div>
           )}
-          <button className="forget-location" onClick={forgetLocation}>
-            Kayıtlı konumu sil
-          </button>
+          {locationChosen && (
+            <button className="forget-location" onClick={forgetLocation}>
+              Kayıtlı konumu sil
+            </button>
+          )}
         </DialogContent>
       </Dialog>
       <Sheet
