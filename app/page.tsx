@@ -61,6 +61,7 @@ import {
 import { PharmacyCard } from "@/components/pharmacy-card";
 import { PharmacyDetail } from "@/components/pharmacy-detail";
 import { SiteFooter } from "@/components/site-footer";
+import { HomeGuide } from "@/components/home-guide";
 import { SiteMark } from "@/components/site-mark";
 import { OfficialDistrictList } from "@/components/official-district-list";
 import { officialListFor } from "@/lib/official-lists";
@@ -823,6 +824,7 @@ export default function Home() {
             <RegionPicker city="" onSelect={selectRegion} />
           </section>
         )}
+        {!locationChosen && <HomeGuide />}
         {locationChosen && (
           <section className="pharmacy-results">
             <div className="results-toolbar">

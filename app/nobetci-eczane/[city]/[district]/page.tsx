@@ -18,7 +18,8 @@ import {
 
 // Same rendering model as the province guide: today's list is read live per request (providers cache it),
 // then narrowed to the records whose address names this district. Nothing is guessed: a district with no
-// such record today says so, links to the province list and is kept out of the index for that response.
+// such record today says so and shows the province's list under that label. The page stays indexable every
+// day: a noindex that comes and goes with the daily list made search engines drop and rarely recrawl it.
 export const dynamic = "force-dynamic";
 export function generateStaticParams() {
   return [] as { city: string; district: string }[];
@@ -33,8 +34,10 @@ async function load(params: Params) {
   if (!city || !district) return null;
   const duty = await todaysDuty(city.name);
   const places = (duty?.places ?? []).filter((p) => addressInDistrict(p.address, district.name)).slice(0, 150);
+  // Shown only when no record names the district: the province's list, clearly labelled as such.
+  const provincePlaces = places.length ? [] : (duty?.places ?? []).slice(0, 40);
   const official = officialListFor(city.name)?.pages.find((p) => normalized(p.district) === normalized(district.name));
-  return { city, district, duty, places, official };
+  return { city, district, duty, places, provincePlaces, official };
 }
 
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
@@ -51,8 +54,6 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
     title: { absolute: title },
     description,
     alternates: { canonical },
-    // A district page without a record of its own today is only a pointer to the province list.
-    robots: places.length || data.official ? undefined : { index: false, follow: true },
     openGraph: { images: [ogImage], type: "website", locale: "tr_TR", url: siteOrigin + canonical, siteName: "Şimdi Açık", title, description },
   };
 }
@@ -60,7 +61,7 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
 export default async function DistrictGuidePage({ params }: { params: Params }) {
   const data = await load(params);
   if (!data) notFound();
-  const { city, district, duty, places, official } = data;
+  const { city, district, duty, places, provincePlaces, official } = data;
   const cityUrl = `/nobetci-eczane/${city.slug}`;
   const canonical = `${siteOrigin}${cityUrl}/${district.slug}`;
   const siblings = districtsOf(city.slug).filter((d) => d.slug !== district.slug);
@@ -155,6 +156,26 @@ export default async function DistrictGuidePage({ params }: { params: Params }) 
               <Link href={cityUrl}>{city.name} nöbetçi eczaneleri</Link> sayfasında tüm ili görebilir
               {official ? <> veya <a href={official.url} target="_blank" rel="noreferrer">{district.name} resmî nöbet sayfasını</a> açabilir</> : null}siniz.
             </p>
+          )}
+          {provincePlaces.length > 0 && (
+            <>
+              <h3 className="city-duty-subtitle">{city.name} genelinde bugün nöbetçi eczaneler</h3>
+              <p className="city-duty-meta">Bu kayıtlar {district.name} ilçesine değil, {city.name} iline aittir; adreslerden en yakınını seçebilirsin. Kaynak: {duty!.source} · Son kontrol {pharmacyTimestamp(duty!.fetchedAt)}.</p>
+              <ol className="city-duty-list">
+                {provincePlaces.map((place) => (
+                  <li key={place.id}>
+                    <strong>{pharmacyDisplayName(place.name)}</strong>
+                    <span>{pharmacyDisplayAddress(place.address)}</span>
+                    <span className="city-duty-actions">
+                      {place.phone && <a href={pharmacyPhoneLink(place.phone)}>{pharmacyPhoneDisplay(place.phone)}</a>}
+                      <a href={pharmacyDirections(place)} data-dc-event="directions_clicked" target="_blank" rel="noreferrer">Yol tarifi</a>
+                    </span>
+                    {place.closes && <small>Nöbet bitişi: {pharmacyTimestamp(place.closes)}</small>}
+                  </li>
+                ))}
+              </ol>
+              {duty!.places.length > provincePlaces.length && <p className="city-duty-meta"><Link href={cityUrl}>{city.name} listesinin tamamı ({duty!.places.length} eczane)</Link></p>}
+            </>
           )}
         </section>
 
