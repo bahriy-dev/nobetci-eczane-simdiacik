@@ -711,6 +711,14 @@ a { color: inherit; }
 .simple-footer-main { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 20px; }
 .simple-footer-main a { color: var(--foreground); font-size: 13px; font-weight: 600; }
 .simple-footer-main a:hover, .simple-footer-legal a:hover { color: var(--primary); }
+.simple-footer-cities { width: 100%; max-width: 960px; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
+.simple-footer-cities h2 { margin: 0 0 10px; color: var(--foreground); font-size: 13px; font-weight: 700; }
+.simple-footer-cities ul {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 2px 12px;
+  margin: 0; padding: 0; list-style: none; text-align: left;
+}
+.simple-footer-cities a { display: block; padding: 3px 0; color: var(--muted-foreground); font-size: 12px; }
+.simple-footer-cities a:hover { color: var(--primary); }
 .simple-footer-legal { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 0; }
 .simple-footer-legal > * + *::before { content: "·"; margin: 0 8px; opacity: 0.6; }
 @media (max-width: 800px) { .simple-footer { padding-bottom: 96px; } }

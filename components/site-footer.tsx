@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Phone } from "lucide-react";
+import { cityGuides } from "@/lib/city-guides";
 
 const mainLinks = [
  { href: "/nobetci-eczane-rehberi", label: "Nasıl çalışır?" },
@@ -16,6 +17,12 @@ const legalShort = [
 export function SiteFooter() {
  return <footer className="simple-footer">
   <p className="simple-footer-note"><Phone size={12} aria-hidden="true" /> Gitmeden önce ara · Acil durumda <a href="tel:112">112</a></p>
+  <nav className="simple-footer-cities" aria-label="İllere göre nöbetçi eczaneler">
+   <h2>İllere göre nöbetçi eczaneler</h2>
+   <ul>
+    {cityGuides.map(city => <li key={city.slug}><Link href={`/nobetci-eczane/${city.slug}`} prefetch={false}>{city.name} nöbetçi eczane</Link></li>)}
+   </ul>
+  </nav>
   <nav className="simple-footer-main" aria-label="Site bağlantıları">
    {mainLinks.map(link => <Link key={link.href} href={link.href}>{link.label}</Link>)}
   </nav>
