@@ -2,22 +2,17 @@
  * One queue for every OpenStreetMap Nominatim call in this server: its usage policy allows at most
  * one request per second from an identified client, and results must be cached by the caller.
  * A lookup someone is waiting for goes before background work, so one province's long list cannot
- * hold up another visitor's search.
+ * hold up another visitor's search. A single interactive lookup (a district or address the visitor
+ * just picked, /api/location) goes before both: it is one request where a search may queue forty.
  */
 const spacingMs = 1100;
 let last = 0;
-type Waiting = { urgentUntil: number; release: () => void };
+type Waiting = { urgentUntil: number; first: boolean; release: () => void };
 const waiting: Waiting[] = [];
 let pumping: ReturnType<typeof setTimeout> | undefined;
 
-/** Claims the slot only if it is free now; interactive requests answer "busy" instead of waiting. */
-export function claimNominatimSlot() {
-  const elapsed = Date.now() - last;
-  // A clock that went backwards (tests, NTP) must not lock the slot.
-  if (elapsed >= 0 && elapsed < spacingMs) return false;
-  last = Date.now();
-  return true;
-}
+/** How long /api/location waits for its turn before answering "busy" (the picker gives up at 15 s). */
+export const interactiveWaitMs = 4_000;
 
 function pump() {
   pumping = undefined;
@@ -28,18 +23,31 @@ function pump() {
     return;
   }
   const now = Date.now();
-  // Lookups a search still waits for first (in arrival order), then the rest.
-  const index = Math.max(0, waiting.findIndex((item) => item.urgentUntil > now));
+  // Interactive lookups first, then lookups a search still waits for (each in arrival order), then the rest.
+  const firstIndex = waiting.findIndex((item) => item.first && item.urgentUntil > now);
+  const index = firstIndex >= 0 ? firstIndex : Math.max(0, waiting.findIndex((item) => item.urgentUntil > now));
   const [next] = waiting.splice(index, 1);
   last = now;
   next.release();
   if (waiting.length) pumping = setTimeout(pump, spacingMs);
 }
 
-/** Waits for a free slot; `urgentUntil` is when the search that needs it gives up waiting (0: background). */
-export function waitNominatimSlot(urgentUntil = 0) {
-  return new Promise<void>((release) => {
-    waiting.push({ urgentUntil, release });
+/**
+ * Waits for a free slot; `urgentUntil` is when the search that needs it gives up waiting (0: background).
+ * `first` puts a single interactive lookup ahead of every search's lookups; `signal` leaves the queue
+ * (the promise rejects) so a request that stopped waiting never spends a slot.
+ */
+export function waitNominatimSlot(urgentUntil = 0, { first = false, signal }: { first?: boolean; signal?: AbortSignal } = {}) {
+  return new Promise<void>((release, reject) => {
+    if (signal?.aborted) return reject(signal.reason);
+    const leave = () => {
+      const index = waiting.indexOf(item);
+      if (index >= 0) waiting.splice(index, 1);
+      reject(signal!.reason);
+    };
+    const item: Waiting = { urgentUntil, first, release: () => { signal?.removeEventListener("abort", leave); release(); } };
+    signal?.addEventListener("abort", leave, { once: true });
+    waiting.push(item);
     if (!pumping) pump();
   });
 }
