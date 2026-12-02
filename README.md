@@ -1,6 +1,10 @@
 # Şimdi Açık
 
-Yakınındaki nöbetçi eczaneyi bulmak, resmî nöbet kaynağını görmek, telefonla teyit etmek ve yol tarifi almak için Türkiye odaklı, mobil uyumlu uygulama. 81 ilin nöbet listesi lisanslı [Eczaneler.org API](https://eczaneler.org/nobetci-eczane-api) üzerinden gelir; anahtar tanımlı değilse uygulama resmî kaynaklarla sınırlı çalışır.
+Konumuna veya seçtiğin ilçeye göre nöbetçi eczaneleri bul, eczaneyi ara ve yol tarifi al.
+
+[Canlı uygulama](https://simdiacik.com) · [Yerel çalıştırma](#yerel-çalıştırma) · [Veri kaynakları ve sınırlar](#veri-kaynakları-ve-sınırlar)
+
+81 ilin nöbet listesi lisanslı [Eczaneler.org API](https://eczaneler.org/nobetci-eczane-api) üzerinden gelir; anahtar tanımlı değilse uygulama resmî kaynaklarla sınırlı çalışır.
 
 ## Özellikler
 
