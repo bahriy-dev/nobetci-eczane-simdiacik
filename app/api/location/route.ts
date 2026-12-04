@@ -7,7 +7,7 @@ import {
   rateLimitResponse,
   requestRateLimitKey,
 } from "@/lib/request-rate-limit";
-import { claimNominatimSlot, NOMINATIM_USER_AGENT } from "@/lib/nominatim";
+import { interactiveWaitMs, NOMINATIM_USER_AGENT, waitNominatimSlot } from "@/lib/nominatim";
 const cache = new Map<string, { value: unknown; expires: number }>();
 const allowLocation = createRequestRateLimiter({ limit: 12, windowMs: 60_000 });
 export async function GET(request: Request) {
@@ -33,7 +33,15 @@ export async function GET(request: Request) {
     return Response.json(cached.value, {
       headers: { "Cache-Control": "no-store" },
     });
-  if (!claimNominatimSlot())
+  // Waits its turn ahead of background address lookups instead of answering "busy" whenever any
+  // lookup ran in the last second: right after a restart the located-province warm-up keeps the queue
+  // busy for minutes, and every district pick used to fail with 429 meanwhile.
+  try {
+    await waitNominatimSlot(Date.now() + interactiveWaitMs, {
+      first: true,
+      signal: AbortSignal.any([request.signal, AbortSignal.timeout(interactiveWaitMs)]),
+    });
+  } catch {
     return Response.json(
       { error: "Konum hizmeti meşgul. Biraz sonra tekrar dene." },
       {
@@ -41,6 +49,7 @@ export async function GET(request: Request) {
         headers: { "Retry-After": "2", "Cache-Control": "no-store" },
       },
     );
+  }
   try {
     const url = new URL(
       "https://nominatim.openstreetmap.org/" + (reverse ? "reverse" : "search"),
