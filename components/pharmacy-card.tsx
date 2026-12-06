@@ -1,6 +1,6 @@
 "use client";
-import { MapPin, Navigation, Phone, Copy } from "lucide-react";
-import type { Place } from "@/lib/places";
+import { MapPin, Navigation, Phone, Copy, Flag } from "lucide-react";
+import { hasVerifiedCoordinates, type Place } from "@/lib/places";
 import {
   pharmacyDistance,
   pharmacyDirections,
@@ -9,17 +9,21 @@ import {
   pharmacyDisplayName,
 } from "@/lib/pharmacy-presentation";
 import { PharmacyStatus } from "./pharmacy-status";
+
 type Props = {
   p: Place;
-  number: number;
+  number?: number;
   now: number;
   highlighted: boolean;
   closest: boolean;
   hideDistance?: boolean;
+  searchedProvince?: string;
   onOpen: () => void;
   onHover: (id: string | null) => void;
   onCopy: () => void;
+  onReport?: () => void;
 };
+
 export function PharmacyCard({
   p,
   number,
@@ -27,10 +31,16 @@ export function PharmacyCard({
   highlighted,
   closest,
   hideDistance = false,
+  searchedProvince,
   onOpen,
   onHover,
   onCopy,
+  onReport,
 }: Props) {
+  const verifiedCoords = hasVerifiedCoordinates(p);
+  const crossProvince =
+    Boolean(searchedProvince && p.province && p.province.toLocaleLowerCase("tr-TR") !== searchedProvince.toLocaleLowerCase("tr-TR"));
+
   return (
     <article
       id={"pharmacy-" + p.id}
@@ -45,26 +55,30 @@ export function PharmacyCard({
       />
       <div className="pharmacy-card-top">
         <span
-          className="pharmacy-symbol"
-          aria-label={number + " numaralı harita pini"}
+          className={"pharmacy-symbol " + (verifiedCoords ? "" : "unlocated")}
+          aria-label={verifiedCoords && number ? number + " numaralı harita pini" : "Haritada konum yok"}
         >
-          {number}
+          {verifiedCoords && number ? number : "—"}
         </span>
         <div>
-          <h3 className="pharmacy-name">
-            {pharmacyDisplayName(p.name)}
-          </h3>
+          <h3 className="pharmacy-name">{pharmacyDisplayName(p.name)}</h3>
           <div className="card-status-row">
             <PharmacyStatus p={p} now={now} />
-            {!hideDistance && (
+            {(!hideDistance || !verifiedCoords) && (
               <span
-                title="Doğrudan ölçülen yaklaşık mesafe; yol uzunluğu farklı olabilir."
-                aria-label={pharmacyDistance(p) + " yaklaşık doğrusal mesafe"}
+                title={
+                  p.distanceKind === "road"
+                    ? "Gerçek yol mesafesi ve tahmini sürüş süresi."
+                    : verifiedCoords
+                      ? "Kuş uçuşu doğrusal mesafe; yol uzunluğu farklı olabilir."
+                      : "Harita konumu kaynakta doğrulanamadı."
+                }
               >
                 {pharmacyDistance(p)}
               </span>
             )}
-            {closest && <span className="closest">En yakın</span>}
+            {closest && verifiedCoords && <span className="closest">En yakın</span>}
+            {crossProvince && <span className="neighbor-badge">{p.province}</span>}
           </div>
         </div>
       </div>
@@ -72,9 +86,11 @@ export function PharmacyCard({
         <MapPin size={14} />
         <span title={p.address}>
           {pharmacyShortAddress(p.address)}
-          {(p.locationEstimate === "neighbourhood" || p.locationEstimate === "district") && (
-            <em className="location-estimate"> · yaklaşık konum</em>
-          )}
+          {!verifiedCoords && <em className="location-estimate"> · konum doğrulanamadı</em>}
+          {verifiedCoords &&
+            (p.locationEstimate === "neighbourhood" || p.locationEstimate === "district") && (
+              <em className="location-estimate"> · yaklaşık konum</em>
+            )}
         </span>
         <button
           className="card-copy-address"
@@ -104,6 +120,18 @@ export function PharmacyCard({
           <Navigation size={16} />
           Yol tarifi
         </a>
+        {onReport && (
+          <button
+            type="button"
+            className="card-report-btn"
+            onClick={onReport}
+            aria-label={p.name + " için hata bildir"}
+            title="Hata bildir"
+          >
+            <Flag size={14} />
+            <span>Hata bildir</span>
+          </button>
+        )}
       </div>
     </article>
   );

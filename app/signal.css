@@ -839,3 +839,58 @@ a { color: inherit; }
   padding: 2px 8px; border: 1px solid var(--border); border-radius: 999px; background: var(--secondary);
   font-size: 11px; font-weight: 600; color: var(--muted-foreground); white-space: nowrap;
 }
+
+/* ---------- Konumsuz eczane, komşu il, hata bildirimi ve /status sayfası ---------- */
+.pharmacy-symbol.unlocated { background: var(--secondary); color: var(--muted-foreground); border: 1px dashed var(--border); }
+.neighbor-badge { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 999px; background: var(--accent); color: var(--accent-foreground); font-size: 11px; font-weight: 700; }
+.card-report-btn {
+  position: relative; z-index: 2; display: inline-flex; align-items: center; gap: 5px;
+  min-height: 40px; padding: 0 11px; border: 1px solid var(--border); border-radius: 12px;
+  background: transparent; color: var(--muted-foreground); font-size: 12px; font-weight: 600; cursor: pointer;
+}
+.card-report-btn:hover { color: var(--foreground); border-color: color-mix(in srgb, var(--primary) 35%, var(--border)); }
+.report-dialog { max-width: 440px !important; padding: 24px !important; border-radius: 22px !important; }
+.report-form { display: grid; gap: 14px; margin-top: 8px; }
+.report-categories { border: 0; padding: 0; margin: 0; display: grid; gap: 6px; }
+.report-categories legend { font-size: 13px; font-weight: 700; margin-bottom: 6px; color: var(--foreground); }
+.report-radio {
+  display: flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid var(--border);
+  border-radius: 10px; font-size: 13px; cursor: pointer;
+}
+.report-textarea-label { display: grid; gap: 6px; font-size: 13px; font-weight: 600; }
+.report-textarea-label textarea {
+  width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px;
+  background: var(--background); color: var(--foreground); font: inherit; font-size: 13px; resize: vertical;
+}
+.report-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.report-actions button { min-height: 40px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--border); font-weight: 600; cursor: pointer; }
+.report-actions button.primary { border-color: transparent; }
+.report-success { display: grid; gap: 10px; justify-items: start; margin-top: 8px; }
+.report-note-muted { font-size: 12px; color: var(--muted-foreground); }
+
+.status-page { max-width: 960px; }
+.status-banner {
+  display: flex; align-items: center; gap: 12px; padding: 16px 20px; border-radius: 16px;
+  border: 1px solid var(--border); background: var(--card); margin-bottom: 20px;
+}
+.status-banner.ok { border-color: #16a34a55; background: #16a34a14; }
+.status-banner.warn { border-color: #d9770655; background: #d9770614; }
+.status-banner.error { border-color: #dc262655; background: #dc262614; }
+.status-banner strong { display: block; font-size: 16px; }
+.status-banner small { color: var(--muted-foreground); font-size: 12px; }
+.status-metrics-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 24px; }
+.status-metric-card { display: grid; gap: 4px; padding: 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--card); }
+.status-metric-card small { color: var(--muted-foreground); font-size: 12px; font-weight: 600; }
+.status-metric-card b { font-size: 22px; letter-spacing: -0.02em; }
+.status-metric-card span { color: var(--muted-foreground); font-size: 12px; }
+.status-section { margin-bottom: 24px; }
+.status-section h2 { font-size: 18px; margin-bottom: 10px; }
+.status-table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 14px; background: var(--card); }
+.status-table { width: 100%; border-collapse: collapse; font-size: 13px; text-align: left; }
+.status-table th, .status-table td { padding: 10px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.status-table th { font-weight: 700; color: var(--muted-foreground); background: var(--secondary); }
+.status-pill { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+.status-pill.status-ok { background: #16a34a1a; color: #15803d; }
+.status-pill.status-warn { background: #d977061a; color: #b45309; }
+.status-pill.status-err { background: #dc26261a; color: #b91c1c; }
+.status-pill.status-muted { background: var(--secondary); color: var(--muted-foreground); }

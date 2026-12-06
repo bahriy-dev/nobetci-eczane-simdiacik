@@ -54,12 +54,15 @@ import { Toaster, toast } from "sonner";
 import { RegionPicker } from "@/components/region-picker";
 import {
   filterPlaces,
+  hasVerifiedCoordinates,
   parsePlacesResult,
+  sortPharmaciesByProximity,
   type Place,
   type PlacesResult,
 } from "@/lib/places";
 import { PharmacyCard } from "@/components/pharmacy-card";
 import { PharmacyDetail } from "@/components/pharmacy-detail";
+import { ReportDialog } from "@/components/report-dialog";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteMark } from "@/components/site-mark";
 import { OfficialDistrictList } from "@/components/official-district-list";
@@ -149,7 +152,8 @@ export default function Home() {
     [limit, setLimit] = useState(8),
     [focused, setFocused] = useState<string | null>(null),
     [helpOpen, setHelpOpen] = useState(false),
-    [distanceOpen, setDistanceOpen] = useState(false);
+    [distanceOpen, setDistanceOpen] = useState(false),
+    [reporting, setReporting] = useState<Place | null>(null);
   const locationChosen = Boolean(location.city);
   const online = useSyncExternalStore(subscribeNetwork, readNetwork, serverNetwork);
   const wasOnline = useRef(online);
@@ -507,6 +511,10 @@ export default function Home() {
     ).catch(() => {});
     return () => lifecycle.abort();
   }, [setQuery]);
+  const selectedDistrict =
+    location.label.includes(",") && !provinceOverview
+      ? location.label.split(",")[0].trim()
+      : undefined;
   const results = useMemo(
     () =>
       filterPlaces(data?.places || [], {
@@ -518,12 +526,18 @@ export default function Home() {
         favorites: [],
         query: debounced,
         now,
+        district: selectedDistrict,
+        provinceOverview,
       }).sort((a, b) =>
         provinceOverview || sort === "name"
           ? a.name.localeCompare(b.name, "tr")
-          : a.distance - b.distance,
+          : sortPharmaciesByProximity(a, b),
       ),
-    [data, radius, provinceOverview, hasPhone, debounced, now, sort],
+    [data, radius, provinceOverview, hasPhone, debounced, now, sort, selectedDistrict],
+  );
+  const nearestLocated = useMemo(
+    () => results.filter(hasVerifiedCoordinates)[0] ?? null,
+    [results],
   );
   const mapCenter = useMemo<[number, number]>(
     () => [location.lat, location.lng],
@@ -882,6 +896,19 @@ export default function Home() {
                             minute: "2-digit",
                           })}
                         </time>
+                        {data.sourceUpdatedAt &&
+                          Number.isFinite(Date.parse(data.sourceUpdatedAt)) && (
+                            <>
+                              {" · "}Kaynak:{" "}
+                              <time dateTime={data.sourceUpdatedAt}>
+                                {new Date(data.sourceUpdatedAt).toLocaleTimeString("tr-TR", {
+                                  timeZone: "Europe/Istanbul",
+                                  hour: "2-digit",
+                                  minute: "2-digit",
+                                })}
+                              </time>
+                            </>
+                          )}
                       </span>
                     ) : (
                       <span className="rc-updated">Liste güncelleniyor…</span>
@@ -915,18 +942,16 @@ export default function Home() {
                           : "nöbetçi eczane"}
                   </span>
                 </div>
-                {!provinceOverview && !loading && results[0] && (
+                {!provinceOverview && !loading && nearestLocated && (
                   <div
                     className="rc-stat rc-near"
-                    title="Doğrudan ölçülen yaklaşık mesafe; yol uzunluğu farklı olabilir."
+                    title={
+                      nearestLocated.distanceKind === "road"
+                        ? "Gerçek yol mesafesi ve tahmini sürüş süresi."
+                        : "Kuş uçuşu doğrusal mesafe; yol uzunluğu farklı olabilir."
+                    }
                   >
-                    <b>
-                      {distance(
-                        results.reduce((a, b) =>
-                          a.distance < b.distance ? a : b,
-                        ),
-                      )}
-                    </b>
+                    <b>{distance(nearestLocated)}</b>
                     <span>en yakın</span>
                   </div>
                 )}
@@ -1166,26 +1191,36 @@ export default function Home() {
                 ) : (
                   <>
                     <div className="pharmacy-list">
-                      {results
-                        .slice(0, provinceOverview ? results.length : limit)
-                        .map((p, i) => (
-                          <PharmacyCard
-                            key={p.id}
-                            p={p}
-                            number={i + 1}
-                            now={now}
-                            highlighted={hover === p.id || focused === p.id}
-                            closest={
-                              !provinceOverview &&
-                              sort === "distance" &&
-                              i === 0
-                            }
-                            hideDistance={provinceOverview}
-                            onOpen={() => choosePharmacy(p)}
-                            onHover={setHover}
-                            onCopy={() => void copyAddress(p)}
-                          />
-                        ))}
+                      {(() => {
+                        let pinNumber = 0;
+                        return results
+                          .slice(0, provinceOverview ? results.length : limit)
+                          .map((p, i) => {
+                            const hasPin = hasVerifiedCoordinates(p);
+                            if (hasPin) pinNumber += 1;
+                            return (
+                              <PharmacyCard
+                                key={p.id}
+                                p={p}
+                                number={hasPin ? pinNumber : undefined}
+                                now={now}
+                                highlighted={hover === p.id || focused === p.id}
+                                closest={
+                                  !provinceOverview &&
+                                  sort === "distance" &&
+                                  i === 0 &&
+                                  hasPin
+                                }
+                                hideDistance={provinceOverview}
+                                searchedProvince={location.city}
+                                onOpen={() => choosePharmacy(p)}
+                                onHover={setHover}
+                                onCopy={() => void copyAddress(p)}
+                                onReport={() => setReporting(p)}
+                              />
+                            );
+                          });
+                      })()}
                     </div>
                     {!provinceOverview && results.length > limit && (
                       <button
@@ -1457,11 +1492,13 @@ export default function Home() {
               onCopy={() => void copyAddress(selected)}
               onCopyPhone={() => void copyPhone(selected)}
               onShare={() => void share(selected)}
+              onReport={() => setReporting(selected)}
               reportUrl={reportPharmacy(selected)}
             />
           )}
         </SheetContent>
       </Sheet>
+      <ReportDialog place={reporting} onClose={() => setReporting(null)} />
       <Sheet open={filterOpen} onOpenChange={setFilterOpen}>
         <SheetContent side="bottom" className="filter-sheet">
           <SheetTitle>Eczane filtreleri</SheetTitle>

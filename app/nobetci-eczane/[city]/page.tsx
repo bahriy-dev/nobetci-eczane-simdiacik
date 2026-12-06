@@ -14,6 +14,9 @@ import { SiteFooter } from "@/components/site-footer";
 import { notFound } from "next/navigation";
 import { todaysDuty, turkeyDateLabel } from "@/lib/city-duty";
 import { districtsOf, addressInDistrict } from "@/lib/district-guides";
+import { hasVerifiedCoordinates } from "@/lib/places";
+import { officialListFor } from "@/lib/official-lists";
+import { OfficialDistrictList } from "@/components/official-district-list";
 import {
   pharmacyDisplayAddress,
   pharmacyDisplayName,
@@ -73,8 +76,11 @@ export default async function CityGuidePage({
   if (!city) notFound();
   const duty = await todaysDuty(city.name);
   const dutyPlaces = duty?.places.slice(0, 150) ?? [];
+  const officialList = officialListFor(city.name);
 
   const hasList = dutyPlaces.length > 0;
+  const officialEmpty = duty?.coverageStatus === "official-empty";
+  const unavailable = !duty || duty.coverageStatus === "unsupported";
   const canonical = siteOrigin + `/nobetci-eczane/${city.slug}`;
   const breadcrumbs = {
     '@context': 'https://schema.org', '@type': 'BreadcrumbList',
@@ -111,11 +117,15 @@ export default async function CityGuidePage({
                 name: pharmacyDisplayName(place.name),
                 address: pharmacyDisplayAddress(place.address),
                 ...(place.phone ? { telephone: place.phone } : {}),
-                geo: {
-                  "@type": "GeoCoordinates",
-                  latitude: place.lat,
-                  longitude: place.lng,
-                },
+                ...(hasVerifiedCoordinates(place)
+                  ? {
+                      geo: {
+                        "@type": "GeoCoordinates",
+                        latitude: place.lat,
+                        longitude: place.lng,
+                      },
+                    }
+                  : {}),
               },
             })),
           },
@@ -215,9 +225,15 @@ export default async function CityGuidePage({
           {dutyPlaces.length ? (
             <>
               <p className="city-duty-meta">
-                {dutyPlaces.length} eczane · Kaynak: {duty!.source} · Son
-                kontrol {pharmacyTimestamp(duty!.fetchedAt)}. Gitmeden önce
-                telefonla teyit et.
+                {dutyPlaces.length} eczane · Kaynak:{" "}
+                {duty!.sourceKind === "third-party-api"
+                  ? `${duty!.source} (üçüncü taraf sağlayıcı)`
+                  : duty!.sourceKind === "licensed-api"
+                    ? `${duty!.source} (lisanslı sağlayıcı)`
+                    : `${duty!.source} (resmî kaynak)`}{" "}
+                · Son kontrol {pharmacyTimestamp(duty!.fetchedAt)}
+                {duty!.sourceUpdatedAt ? ` · Kaynak güncellemesi ${pharmacyTimestamp(duty!.sourceUpdatedAt)}` : ""}.
+                Gitmeden önce telefonla teyit et.
               </p>
               {duty!.places.length > dutyPlaces.length && <p className="city-duty-meta">Bu sayfada {duty!.places.length} kaydın ilk {dutyPlaces.length} tanesi gösteriliyor. İlçe ve konumla aramak için aşağıdaki arama bölümünü kullanın.</p>}
               {duty!.warnings?.length ? <aside className="city-duty-meta" aria-label="Veri kapsamı"><ul>{duty!.warnings.map(warning => <li key={warning}>{warning}</li>)}</ul></aside> : null}
@@ -241,6 +257,9 @@ export default async function CityGuidePage({
                         Yol tarifi
                       </a>
                     </span>
+                    {!hasVerifiedCoordinates(place) && (
+                      <small>Harita konumu doğrulanamadı; telefon ve adres ile teyit et.</small>
+                    )}
                     {place.closes && (
                       <small>
                         Nöbet bitişi: {pharmacyTimestamp(place.closes)}
@@ -250,19 +269,31 @@ export default async function CityGuidePage({
                 ))}
               </ol>
             </>
-          ) : (
+          ) : officialEmpty ? (
             <p className="city-duty-meta">
-              Bugünün listesi şu an alınamadı. Güncel liste için{" "}
+              Resmî kaynak ({city.source.name}) şu an bu il için aktif nöbetçi eczane kaydı bildirmiyor.
+              {" "}
               <a href={city.source.url} target="_blank" rel="noreferrer">
                 {city.source.name}
               </a>{" "}
-              sayfasını aç.
+              sayfasını kontrol edebilirsiniz.
             </p>
+          ) : (
+            <>
+              <p className="city-duty-meta">
+                Bugünün listesi şu an otomatik kaynaklardan alınamadı. Güncel liste için{" "}
+                <a href={city.source.url} target="_blank" rel="noreferrer">
+                  {city.source.name}
+                </a>{" "}
+                sayfasını aç.
+              </p>
+              {officialList && <OfficialDistrictList list={officialList} label={city.name} />}
+            </>
           )}
         </section>
 
-        {/* Search & Location Card (only where the site has the live list) */}
-        {(city.live || hasList) && <CityGuideSearch city={city.name} />}
+        {/* Search & Location Card (only when automated live data is actually available) */}
+        {(hasList || (city.live && !unavailable)) && <CityGuideSearch city={city.name} />}
 
         <p className="city-duty-meta"><Link href="/veri-kaynaklari">Veri kaynakları, güncellik ve doğrulama yöntemi</Link></p>
         {/* FAQ Section */}

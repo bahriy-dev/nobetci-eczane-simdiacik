@@ -9,7 +9,7 @@ import { getCityGuide } from "@/lib/city-guides";
 import { getDistrictGuide, districtsOf, addressInDistrict } from "@/lib/district-guides";
 import { todaysDuty, turkeyDateLabel } from "@/lib/city-duty";
 import { officialListFor } from "@/lib/official-lists";
-import { normalized } from "@/lib/places";
+import { hasVerifiedCoordinates, normalized } from "@/lib/places";
 import { siteOrigin, ogImage } from "@/lib/site-config";
 import {
   pharmacyDisplayAddress, pharmacyDisplayName, pharmacyDirections,
@@ -81,7 +81,8 @@ export default async function DistrictGuidePage({ params }: { params: Params }) 
     ...(places.length ? { mainEntity: { "@type": "ItemList", name: `${district.name} bugün nöbetçi eczaneler`, numberOfItems: places.length,
       itemListElement: places.map((place, index) => ({ "@type": "ListItem", position: index + 1, item: {
         "@type": "Pharmacy", name: pharmacyDisplayName(place.name), address: pharmacyDisplayAddress(place.address),
-        ...(place.phone ? { telephone: place.phone } : {}), geo: { "@type": "GeoCoordinates", latitude: place.lat, longitude: place.lng },
+        ...(place.phone ? { telephone: place.phone } : {}),
+        ...(hasVerifiedCoordinates(place) ? { geo: { "@type": "GeoCoordinates", latitude: place.lat, longitude: place.lng } } : {}),
       } })) } } : {}),
   };
   const faqs = [
@@ -144,6 +145,7 @@ export default async function DistrictGuidePage({ params }: { params: Params }) 
                       {place.phone && <a href={pharmacyPhoneLink(place.phone)}>{pharmacyPhoneDisplay(place.phone)}</a>}
                       <a href={pharmacyDirections(place)} data-dc-event="directions_clicked" target="_blank" rel="noreferrer">Yol tarifi</a>
                     </span>
+                    {!hasVerifiedCoordinates(place) && <small>Harita konumu doğrulanamadı; adres ve telefon ile teyit et.</small>}
                     {place.closes && <small>Nöbet bitişi: {pharmacyTimestamp(place.closes)}</small>}
                   </li>
                 ))}
@@ -158,7 +160,7 @@ export default async function DistrictGuidePage({ params }: { params: Params }) 
           )}
         </section>
 
-        {(city.live || places.length > 0) && <CityGuideSearch city={city.name} />}
+        {(places.length > 0 || (city.live && duty !== null && duty.coverageStatus !== "unsupported")) && <CityGuideSearch city={city.name} />}
 
         <p className="city-duty-meta"><Link href="/veri-kaynaklari">Veri kaynakları, güncellik ve doğrulama yöntemi</Link></p>
         <section className="city-faq-section" aria-labelledby="city-faq-title">

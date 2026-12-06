@@ -24,8 +24,8 @@ import {
   pharmacyPhoneDisplay,
   pharmacyDisplayAddress,
 } from "@/lib/pharmacy-presentation";
-import { safeUrl } from "@/lib/places";
-import type { Place } from "@/lib/places";
+import { hasVerifiedCoordinates, safeUrl, type Place } from "@/lib/places";
+
 type Props = {
   place: Place;
   now: number;
@@ -34,8 +34,10 @@ type Props = {
   onCopy: () => void;
   onCopyPhone: () => void;
   onShare: () => void;
-  reportUrl: string;
+  onReport?: () => void;
+  reportUrl?: string;
 };
+
 export function PharmacyDetail({
   place: p,
   now,
@@ -44,9 +46,18 @@ export function PharmacyDetail({
   onCopy,
   onCopyPhone,
   onShare,
+  onReport,
   reportUrl,
 }: Props) {
   const date = pharmacyDutyDate(p.dutyDate);
+  const verifiedCoords = hasVerifiedCoordinates(p);
+  const sourceLabel =
+    p.sourceKind === "third-party-api"
+      ? `${p.source} (üçüncü taraf sağlayıcı)`
+      : p.sourceKind === "licensed-api"
+        ? `${p.source} (lisanslı veri sağlayıcı)`
+        : `${p.source} (resmî kaynak)`;
+
   return (
     <div className="pharmacy-detail-content">
       <div className="panel-handle" aria-hidden="true" />
@@ -57,9 +68,9 @@ export function PharmacyDetail({
         <span className="detail-avatar">E</span>
         <div>
           <PharmacyStatus p={p} now={now} />
-          {!hideDistance && (
+          {(!hideDistance || !verifiedCoords) && (
             <span className="detail-distance">
-              {pharmacyDistance(p)} uzaklıkta
+              {verifiedCoords ? `${pharmacyDistance(p)} uzaklıkta` : "Harita konumu doğrulanamadı"}
             </span>
           )}
         </div>
@@ -92,8 +103,7 @@ export function PharmacyDetail({
         </a>
       ) : (
         <p className="detail-no-phone">
-          Bu eczanenin telefon bilgisi paylaşılmamış. Yol tarifi ve adres
-          bilgilerini kullanabilirsin.
+          Bu eczanenin telefon bilgisi paylaşılmamış. Yol tarifi ve adres bilgilerini kullanabilirsin.
         </p>
       )}
       {date && (
@@ -102,16 +112,16 @@ export function PharmacyDetail({
           <span>Nöbet günü: {date}</span>
         </div>
       )}
-      {p.opens && Number.isFinite(Date.parse(p.opens)) && (
+      {(p.opens || p.dutyStartsAt) && Number.isFinite(Date.parse((p.opens ?? p.dutyStartsAt)!)) && (
         <div className="detail-date">
           <Clock size={15} />
-          <span>Nöbet başlangıcı: {pharmacyTimestamp(p.opens)}</span>
+          <span>Nöbet başlangıcı: {pharmacyTimestamp((p.opens ?? p.dutyStartsAt)!)}</span>
         </div>
       )}
-      {p.closes && Number.isFinite(Date.parse(p.closes)) && (
+      {(p.closes || p.dutyEndsAt) && Number.isFinite(Date.parse((p.closes ?? p.dutyEndsAt)!)) && (
         <div className="detail-date">
           <Clock size={15} />
-          <span>Nöbet bitişi: {pharmacyTimestamp(p.closes)}</span>
+          <span>Nöbet bitişi: {pharmacyTimestamp((p.closes ?? p.dutyEndsAt)!)}</span>
         </div>
       )}
       {pharmacyLocationNote(p) && (
@@ -137,17 +147,22 @@ export function PharmacyDetail({
         </a>
       </div>
       <details className="detail-source">
-        <summary>Nöbet bilgisi</summary>
+        <summary>Nöbet bilgisi ve veri kaynağı</summary>
         {p.hours && <p>{p.hours}</p>}
-        <p>Kaynak kontrolü: {pharmacyTimestamp(p.fetchedAt)}</p>
-        {safeUrl(p.sourceUrl) && (
-          <a href={safeUrl(p.sourceUrl)} target="_blank" rel="noreferrer">
-            {p.source}
+        <p>Veri kaynağı: {sourceLabel}</p>
+        <p>Son kontrol (sunucu): {pharmacyTimestamp(p.fetchedAt)}</p>
+        {p.sourceUpdatedAt && Number.isFinite(Date.parse(p.sourceUpdatedAt)) && (
+          <p>Kaynak güncellemesi: {pharmacyTimestamp(p.sourceUpdatedAt)}</p>
+        )}
+        {safeUrl(p.officialSourceUrl ?? p.sourceUrl) && (
+          <a href={safeUrl(p.officialSourceUrl ?? p.sourceUrl)} target="_blank" rel="noreferrer">
+            Resmî listeyi aç
           </a>
         )}
         <p>
-          Mesafe doğrudan ölçülür; yol uzunluğu farklı olabilir. Yol tarifi
-          uygulamasında ulaşım biçimini seçebilirsin.
+          {p.distanceKind === "road"
+            ? "Gösterilen mesafe ve süre yol ağına göre hesaplanmıştır; trafik durumuna göre değişebilir."
+            : "Mesafe doğrusal (kuş uçuşu) ölçümdür; gerçek yol uzunluğu daha fazla olabilir."}
         </p>
       </details>
       <p className="detail-confirm">Gitmeden önce telefonla teyit et.</p>
@@ -169,10 +184,19 @@ export function PharmacyDetail({
           </a>
         )}
       </div>
-      <a className="detail-report" href={reportUrl}>
-        <Flag size={13} />
-        Bilgi hatasını bildir
-      </a>
+      {onReport ? (
+        <button type="button" className="detail-report" onClick={onReport}>
+          <Flag size={13} />
+          Hata bildir
+        </button>
+      ) : (
+        reportUrl && (
+          <a className="detail-report" href={reportUrl}>
+            <Flag size={13} />
+            Bilgi hatasını bildir
+          </a>
+        )
+      )}
     </div>
   );
 }
