@@ -25,8 +25,6 @@ import {
   ChevronDown,
   ExternalLink,
   ArrowUpRight,
-  Rabbit,
-  Clock,
   Share2,
 } from "lucide-react";
 import {
@@ -152,7 +150,6 @@ export default function Home() {
     [limit, setLimit] = useState(8),
     [focused, setFocused] = useState<string | null>(null),
     [helpOpen, setHelpOpen] = useState(false),
-    [distanceOpen, setDistanceOpen] = useState(false),
     [reporting, setReporting] = useState<Place | null>(null);
   const locationChosen = Boolean(location.city);
   const online = useSyncExternalStore(subscribeNetwork, readNetwork, serverNetwork);
@@ -681,13 +678,13 @@ export default function Home() {
       toast.info("Paylaşım tamamlanmadı.");
     }
   };
-  const controls = (
+  const renderControls = (includeRadius: boolean) => (
     <>
       <label className="switch-label">
         <Switch checked={hasPhone} onCheckedChange={setHasPhone} />
         Telefonu olanlar
       </label>
-      {!provinceOverview && (
+      {includeRadius && !provinceOverview && (
         <Select value={radius} onValueChange={changeRadius}>
           <SelectTrigger aria-label="Arama mesafesi" className="filter-select">
             <SelectValue />
@@ -711,7 +708,7 @@ export default function Home() {
           )}
           <SelectItem value="name">A–Z</SelectItem>
         </SelectContent>
-      </Select>{" "}
+      </Select>
     </>
   );
   const chooseMapPharmacy = (p: Place) => {
@@ -779,8 +776,8 @@ export default function Home() {
       <header className="header">
         <SiteMark />
         <div className="header-actions">
-          <Link className="header-link" href="/nobetci-eczane-rehberi">Nasıl çalışır?</Link>
-          <Link className="header-link" href="/status">Sistem durumu</Link>
+          <Link className="header-link" href="/nobetci-eczane-rehberi">Rehber</Link>
+          <Link className="header-link" href="/status">Durum</Link>
           <button
             className="location"
             onClick={() => setLocOpen(true)}
@@ -817,19 +814,14 @@ export default function Home() {
               {locationPending ? "Konum aranıyor…" : "Konumumu kullan"}
             </button>
             <button
-              className="start-manual"
+              className="start-manual location-manual"
               onClick={() => {
                 setLocationTab("region");
                 setLocOpen(true);
               }}
             >
-              ya da il / ilçe seç
+              İl / ilçe seç
             </button>
-            <ul className="start-highlights" aria-label="Öne çıkan özellikler">
-              <li>Resmî oda verisi</li>
-              <li>81 il kapsamı</li>
-              <li>Gerçek yol süresi</li>
-            </ul>
             <p className="sr-only" role="status">
               {geoState}
             </p>
@@ -846,122 +838,98 @@ export default function Home() {
         {locationChosen && (
           <section className="pharmacy-results">
             <div className="results-toolbar">
-              <div className="results-overview">
-              <div className="section-heading">
-                <div className="results-heading-copy">
-                  <h2>Nöbetçi eczaneler</h2>
-                </div>
-                <div className="view-controls">
-                  <button
-                    className="refresh-button"
-                    disabled={loading}
-                    onClick={() => setRefresh((v) => v + 1)}
-                    aria-label="Eczaneleri yenile"
-                  >
-                    <RefreshCw size={16} className={loading ? "spin" : ""} />
-                  </button>
-                  <button
-                    className="share-area-button"
-                    onClick={() => void shareSearchArea()}
-                    aria-label="Bu bölge bağlantısını paylaş"
-                    title="Bölgeyi paylaş"
-                  >
-                    <Share2 size={16} />
-                  </button>
-                  <button
-                    className="mobile-filter"
-                    onClick={() => setFilterOpen(true)}
-                    aria-label="Eczane filtrelerini aç"
-                  >
-                    <SlidersHorizontal size={17} />
-                    <span>Filtrele</span>
-                  </button>
-                </div>
-              </div>
-              <div className="results-cards">
-                <div className="rc-location">
-                  <span className="rc-location-icon" aria-hidden="true">
-                    <MapPin size={18} />
-                  </span>
-                  <div className="rc-location-body">
-                    <strong>{location.label.split(",")[0]}</strong>
-                    <span>
-                      {location.label.split(",").slice(1).join(",").trim()}
-                    </span>
-                    {data?.fetchedAt &&
-                    Number.isFinite(Date.parse(data.fetchedAt)) ? (
-                      <span className="rc-updated" title={data.source}>
-                        <Clock size={11} aria-hidden="true" />
-                        Son kontrol{" "}
-                        <time dateTime={data.fetchedAt}>
-                          {new Date(data.fetchedAt).toLocaleString("tr-TR", {
-                            timeZone: "Europe/Istanbul",
-                            day: "2-digit",
-                            month: "short",
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          })}
-                        </time>
-                        {data.sourceUpdatedAt &&
-                          Number.isFinite(Date.parse(data.sourceUpdatedAt)) && (
-                            <>
-                              {" · "}Kaynak:{" "}
-                              <time dateTime={data.sourceUpdatedAt}>
-                                {new Date(data.sourceUpdatedAt).toLocaleTimeString("tr-TR", {
-                                  timeZone: "Europe/Istanbul",
-                                  hour: "2-digit",
-                                  minute: "2-digit",
-                                })}
-                              </time>
-                            </>
-                          )}
-                      </span>
-                    ) : (
-                      <span className="rc-updated">Liste güncelleniyor…</span>
-                    )}
+              <div className="results-header">
+                <div className="section-heading">
+                  <div className="results-heading-copy">
+                    <h2>
+                      {location.label.split(",")[0]}
+                      {location.label.includes(",") && (
+                        <span> · {location.label.split(",").slice(1).join(",").trim()}</span>
+                      )}
+                    </h2>
+                    <button
+                      type="button"
+                      className="inline-link-btn"
+                      onClick={() => setLocOpen(true)}
+                    >
+                      Bölge değiştir
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    className="rc-change"
-                    onClick={() => setLocOpen(true)}
-                  >
-                    Değiştir
-                  </button>
+                  <div className="view-controls">
+                    <button
+                      className="refresh-button"
+                      disabled={loading}
+                      onClick={() => setRefresh((v) => v + 1)}
+                      aria-label="Eczaneleri yenile"
+                      title="Yenile"
+                    >
+                      <RefreshCw size={16} className={loading ? "spin" : ""} />
+                    </button>
+                    <button
+                      className="share-area-button"
+                      onClick={() => void shareSearchArea()}
+                      aria-label="Bu bölge bağlantısını paylaş"
+                      title="Paylaş"
+                    >
+                      <Share2 size={16} />
+                    </button>
+                    <button
+                      className="mobile-filter"
+                      onClick={() => setFilterOpen(true)}
+                      aria-label="Eczane filtrelerini aç"
+                    >
+                      <SlidersHorizontal size={16} />
+                      <span>Filtre</span>
+                    </button>
+                  </div>
                 </div>
-                <div className="rc-stat rc-count" aria-live="polite">
-                  <b>
+                <p className="results-meta" aria-live="polite">
+                  <strong>
                     {loading
-                      ? "…"
-                      : error
-                        ? "—"
-                        : unsupported
-                          ? "Resmî"
-                          : results.length}
-                  </b>
-                  <span>
-                    {loading
-                      ? "Aranıyor"
+                      ? "Nöbetçi eczaneler aranıyor…"
                       : error
                         ? "Liste alınamadı"
                         : unsupported
-                          ? "nöbet listesi"
-                          : "nöbetçi eczane"}
-                  </span>
-                </div>
-                {!provinceOverview && !loading && nearestLocated && (
-                  <div
-                    className="rc-stat rc-near"
-                    title={
-                      nearestLocated.distanceKind === "road"
-                        ? "Gerçek yol mesafesi ve tahmini sürüş süresi."
-                        : "Kuş uçuşu doğrusal mesafe; yol uzunluğu farklı olabilir."
-                    }
-                  >
-                    <b>{distance(nearestLocated)}</b>
-                    <span>en yakın</span>
-                  </div>
-                )}
-              </div>
+                          ? "Resmî nöbet listesi"
+                          : `${results.length} nöbetçi eczane`}
+                  </strong>
+                  {!provinceOverview && !loading && nearestLocated && (
+                    <span
+                      title={
+                        nearestLocated.distanceKind === "road"
+                          ? "Gerçek yol mesafesi ve tahmini sürüş süresi."
+                          : "Kuş uçuşu doğrusal mesafe; yol uzunluğu farklı olabilir."
+                      }
+                    >
+                      En yakın {distance(nearestLocated)}
+                    </span>
+                  )}
+                  {data?.fetchedAt && Number.isFinite(Date.parse(data.fetchedAt)) ? (
+                    <span title={data.source}>
+                      Son kontrol{" "}
+                      <time dateTime={data.fetchedAt}>
+                        {new Date(data.fetchedAt).toLocaleTimeString("tr-TR", {
+                          timeZone: "Europe/Istanbul",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                      </time>
+                      {data.sourceUpdatedAt &&
+                        Number.isFinite(Date.parse(data.sourceUpdatedAt)) && (
+                          <>
+                            {" · "}Kaynak{" "}
+                            <time dateTime={data.sourceUpdatedAt}>
+                              {new Date(data.sourceUpdatedAt).toLocaleTimeString("tr-TR", {
+                                timeZone: "Europe/Istanbul",
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })}
+                            </time>
+                          </>
+                        )}
+                    </span>
+                  ) : null}
+                </p>
               </div>
               {data?.partial && (
                 <details className="source-quality-disclosure">
@@ -998,7 +966,7 @@ export default function Home() {
                     setDebounced(query);
                   }}
                 >
-                  <Search size={19} />
+                  <Search size={18} />
                   <input
                     value={query}
                     maxLength={150}
@@ -1012,11 +980,11 @@ export default function Home() {
                       aria-label="Aramayı temizle"
                       onClick={() => setQuery("")}
                     >
-                      <X size={17} />
+                      <X size={16} />
                     </button>
                   )}
                 </form>
-                <div className="filter-options">{controls}</div>
+                <div className="filter-options">{renderControls(false)}</div>
               </div>
               {provinceOverview ? (
                 <div className="distance-toolbar province-overview-toolbar">
@@ -1032,45 +1000,27 @@ export default function Home() {
               ) : (
                 <div className="distance-toolbar">
                   <div
-                    className={"distance-picker" + (distanceOpen ? " open" : "")}
+                    className="quick-distances"
                     role="group"
                     aria-label="Arama mesafesi"
                   >
-                    <button
-                      type="button"
-                      className="distance-toggle"
-                      aria-expanded={distanceOpen}
-                      aria-controls="distance-options"
-                      aria-label={`Mesafe ${radius} km. Değiştir`}
-                      onClick={() => setDistanceOpen((open) => !open)}
-                    >
-                      <Rabbit size={14} aria-hidden="true" />
-                      <span>{radius} km</span>
-                    </button>
-                    <div className="distance-options" id="distance-options">
-                      {["2", "5", "10", "20"]
-                        .filter((v) => v !== radius)
-                        .map((v, i) => (
-                          <button
-                            key={v}
-                            type="button"
-                            tabIndex={distanceOpen ? 0 : -1}
-                            style={{ transitionDelay: distanceOpen ? `${i * 40}ms` : "0ms" }}
-                            onClick={() => {
-                              changeRadius(v);
-                              setDistanceOpen(false);
-                            }}
-                          >
-                            {v} km
-                          </button>
-                        ))}
-                    </div>
-                    {(query || hasPhone) && (
-                      <button className="clear-quick" onClick={clearFilters}>
-                        Filtreleri temizle <X size={12} />
+                    {["2", "5", "10", "20"].map((v) => (
+                      <button
+                        key={v}
+                        type="button"
+                        className={radius === v ? "on" : ""}
+                        aria-pressed={radius === v}
+                        onClick={() => changeRadius(v)}
+                      >
+                        {v} km
                       </button>
-                    )}
+                    ))}
                   </div>
+                  {(query || hasPhone) && (
+                    <button className="clear-quick" onClick={clearFilters}>
+                      Filtreleri temizle <X size={12} />
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -1511,7 +1461,7 @@ export default function Home() {
           <SheetDescription className="sr-only">
             Arama mesafesini ve telefon bilgisini seç.
           </SheetDescription>
-          <div>{controls}</div>
+          <div>{renderControls(true)}</div>
           <button className="primary" onClick={() => setFilterOpen(false)}>
             {loading ? "Listeye dön" : `${results.length} eczaneyi göster`}
           </button>

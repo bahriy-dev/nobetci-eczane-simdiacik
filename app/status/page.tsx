@@ -67,14 +67,13 @@ export default async function StatusPage({
           <span>CANLI SİSTEM DURUMU</span>
           <h1>81 İl Veri Kapsamı ve Sistem Sağlığı</h1>
           <p>
-            Tüm metrikler canlı kaynak kontrollerinden ve çalışma zamanı telemetrisinden üretilir; sabit
-            veya doğrulanmamış veri içermez.
+            Canlı kaynak kontrolleri ve çalışma zamanı telemetrisi; sabit veya doğrulanmamış veri içermez.
           </p>
         </div>
 
         <section className={`status-banner ${overall.tone}`} aria-live="polite">
           <span className="status-banner-icon" aria-hidden="true">
-            <Activity size={20} />
+            <Activity size={18} />
           </span>
           <div className="status-banner-body">
             <strong>{overall.text}</strong>
@@ -91,59 +90,49 @@ export default async function StatusPage({
           </Link>
         </section>
 
-        <section className="status-metrics-grid" aria-label="Sistem metrikleri">
-          <div className="status-metric-card">
+        <section className="status-summary-strip" aria-label="Sistem metrikleri">
+          <div className="status-stat-item">
             <small>Veri Alınabilen İl</small>
             <b>
               {snapshot.counts.working} / {snapshot.counts.total}
             </b>
             <span>
-              {snapshot.counts.operational} tam · {snapshot.counts.partial} kısmi · {snapshot.counts.unsupported} resmî bağlantı
+              {snapshot.counts.operational} tam · {snapshot.counts.partial} kısmi · {snapshot.counts.unsupported} resmî link
             </span>
           </div>
-          <div className="status-metric-card">
-            <small>Güncelliği Doğrulanabilen İl</small>
+          <div className="status-stat-item">
+            <small>Güncellik Doğrulandı</small>
             <b>{snapshot.counts.freshnessVerified}</b>
             <span>
-              {snapshot.counts.failed} başarısız · {snapshot.counts.unknown} kontrol edilmedi
+              {snapshot.counts.failed} başarısız · {snapshot.counts.unknown} belirsiz
             </span>
           </div>
-          <div className="status-metric-card">
+          <div className="status-stat-item">
             <small>Toplam Eczane Kaydı</small>
             <b>{snapshot.records.totalDisplayed}</b>
             <span>
-              {snapshot.records.unlocatedCount} harita konumu doğrulanamayan · Kaynak farkı: {snapshot.records.sourceDisplayDelta}
+              {snapshot.records.unlocatedCount} konumsuz · fark {snapshot.records.sourceDisplayDelta}
             </span>
           </div>
-          <div className="status-metric-card">
-            <small>API Başarı &amp; Yanıt Süresi</small>
+          <div className="status-stat-item">
+            <small>API &amp; Rota Servisi</small>
             <b>
               {snapshot.api.successRate !== null ? `%${(snapshot.api.successRate * 100).toFixed(1)}` : "—"}
             </b>
             <span>
-              Ortalama yanıt: {snapshot.api.avgResponseMs !== null ? `${snapshot.api.avgResponseMs} ms` : "—"}
+              Ort. {snapshot.api.avgResponseMs !== null ? `${snapshot.api.avgResponseMs} ms` : "—"} · Rota:{" "}
+              {snapshot.services.routing.circuitOpen ? "Kuş uçuşu" : "Aktif"}
             </span>
           </div>
-          <div className="status-metric-card">
-            <small>Son Başarılı Veri Çekimi</small>
+          <div className="status-stat-item">
+            <small>Son Kontrol &amp; Önbellek</small>
             <b>
               {snapshot.freshness.lastSuccessfulFetchAt
                 ? pharmacyTimestamp(snapshot.freshness.lastSuccessfulFetchAt)
                 : "Henüz yok"}
             </b>
             <span>
-              Son doğrulama:{" "}
-              {snapshot.freshness.lastVerificationAt
-                ? pharmacyTimestamp(snapshot.freshness.lastVerificationAt)
-                : "Henüz yok"}
-            </span>
-          </div>
-          <div className="status-metric-card">
-            <small>Rota &amp; Konum Servisleri</small>
-            <b>{snapshot.services.routing.circuitOpen ? "Fallback (Kuş Uçuşu)" : "Aktif"}</b>
-            <span>
-              Geocoding önbellek: {snapshot.services.geocoding.cacheEntries} · Hata bildirimi:{" "}
-              {snapshot.services.reports.totalReceived}
+              Geo: {snapshot.services.geocoding.cacheEntries} · Bildirim: {snapshot.services.reports.totalReceived}
             </span>
           </div>
         </section>
@@ -151,13 +140,7 @@ export default async function StatusPage({
         {snapshot.activeSources.length > 0 && (
           <section className="status-section">
             <h2>Aktif Veri Kaynakları ({snapshot.activeSources.length})</h2>
-            <div className="status-source-chips">
-              {snapshot.activeSources.map((src) => (
-                <span key={src} className="status-source-chip">
-                  {src}
-                </span>
-              ))}
-            </div>
+            <p className="status-sources-line">{snapshot.activeSources.join(" · ")}</p>
           </section>
         )}
 

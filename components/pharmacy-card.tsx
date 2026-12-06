@@ -1,5 +1,5 @@
 "use client";
-import { MapPin, Navigation, Phone, Copy, Flag } from "lucide-react";
+import { Navigation, Phone, Copy, Flag } from "lucide-react";
 import { hasVerifiedCoordinates, type Place } from "@/lib/places";
 import {
   pharmacyDistance,
@@ -38,8 +38,11 @@ export function PharmacyCard({
   onReport,
 }: Props) {
   const verifiedCoords = hasVerifiedCoordinates(p);
-  const crossProvince =
-    Boolean(searchedProvince && p.province && p.province.toLocaleLowerCase("tr-TR") !== searchedProvince.toLocaleLowerCase("tr-TR"));
+  const crossProvince = Boolean(
+    searchedProvince &&
+      p.province &&
+      p.province.toLocaleLowerCase("tr-TR") !== searchedProvince.toLocaleLowerCase("tr-TR"),
+  );
 
   return (
     <article
@@ -60,12 +63,12 @@ export function PharmacyCard({
         >
           {verifiedCoords && number ? number : "—"}
         </span>
-        <div>
-          <h3 className="pharmacy-name">{pharmacyDisplayName(p.name)}</h3>
-          <div className="card-status-row">
-            <PharmacyStatus p={p} now={now} />
+        <div className="pharmacy-card-main">
+          <div className="pharmacy-row-head">
+            <h3 className="pharmacy-name">{pharmacyDisplayName(p.name)}</h3>
             {(!hideDistance || !verifiedCoords) && (
               <span
+                className="pharmacy-distance-meta"
                 title={
                   p.distanceKind === "road"
                     ? "Gerçek yol mesafesi ve tahmini sürüş süresi."
@@ -74,64 +77,66 @@ export function PharmacyCard({
                       : "Harita konumu kaynakta doğrulanamadı."
                 }
               >
+                {closest && verifiedCoords && <span className="closest">En yakın · </span>}
                 {pharmacyDistance(p)}
               </span>
             )}
-            {closest && verifiedCoords && <span className="closest">En yakın</span>}
+          </div>
+          <div className="card-status-row">
+            <PharmacyStatus p={p} now={now} />
             {crossProvince && <span className="neighbor-badge">{p.province}</span>}
           </div>
-        </div>
-      </div>
-      <p className="pharmacy-address">
-        <MapPin size={14} />
-        <span title={p.address}>
-          {pharmacyShortAddress(p.address)}
-          {!verifiedCoords && <em className="location-estimate"> · konum doğrulanamadı</em>}
-          {verifiedCoords &&
-            (p.locationEstimate === "neighbourhood" || p.locationEstimate === "district") && (
-              <em className="location-estimate"> · yaklaşık konum</em>
+          <p className="pharmacy-address">
+            <span title={p.address}>
+              {pharmacyShortAddress(p.address)}
+              {!verifiedCoords && <em className="location-estimate"> · konum doğrulanamadı</em>}
+              {verifiedCoords &&
+                (p.locationEstimate === "neighbourhood" || p.locationEstimate === "district") && (
+                  <em className="location-estimate"> · yaklaşık konum</em>
+                )}
+            </span>
+            <button
+              className="card-copy-address"
+              onClick={onCopy}
+              aria-label={p.name + " adresini kopyala"}
+              title="Adresi kopyala"
+            >
+              <Copy size={13} />
+            </button>
+          </p>
+          <div className="pharmacy-actions">
+            {p.phone ? (
+              <a className="primary" href={pharmacyPhoneLink(p.phone)}>
+                <Phone size={15} />
+                Ara
+              </a>
+            ) : (
+              <span className="no-phone">Telefon yok</span>
             )}
-        </span>
-        <button
-          className="card-copy-address"
-          onClick={onCopy}
-          aria-label={p.name + " adresini kopyala"}
-          title="Adresi kopyala"
-        >
-          <Copy size={14} />
-        </button>
-      </p>
-      <div className="pharmacy-actions">
-        {p.phone ? (
-          <a className="primary" href={pharmacyPhoneLink(p.phone)}>
-            <Phone size={16} />
-            Eczaneyi ara
-          </a>
-        ) : (
-          <span className="no-phone">Telefon paylaşılmamış</span>
-        )}
-        <a
-          className="directions-button"
-          href={pharmacyDirections(p)}
-          data-dc-event="directions_clicked"
-          target="_blank"
-          rel="noreferrer"
-        >
-          <Navigation size={16} />
-          Yol tarifi
-        </a>
-        {onReport && (
-          <button
-            type="button"
-            className="card-report-btn"
-            onClick={onReport}
-            aria-label={p.name + " için hata bildir"}
-            title="Hata bildir"
-          >
-            <Flag size={14} />
-            <span>Hata bildir</span>
-          </button>
-        )}
+            <a
+              className="directions-button"
+              href={pharmacyDirections(p)}
+              data-dc-event="directions_clicked"
+              target="_blank"
+              rel="noreferrer"
+            >
+              <Navigation size={15} />
+              Yol tarifi
+            </a>
+            {onReport && (
+              <button
+                type="button"
+                className="card-report-btn"
+                onClick={onReport}
+                aria-label={p.name + " için hata bildir"}
+                title="Hata bildir"
+              >
+                <Flag size={13} />
+                <span>Hata bildir</span>
+              </button>
+            )}
+          </div>
+        </div>
       </div>
     </article>
   );

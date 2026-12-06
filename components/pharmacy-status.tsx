@@ -1,4 +1,3 @@
-import { ShieldCheck } from "lucide-react";
 import { isFreshDuty, type Place } from "@/lib/places";
 
 const clock = (value: string) =>
@@ -16,7 +15,7 @@ export function PharmacyStatus({ p, now }: { p: Place; now: number }) {
 
   return (
     <span className={"status " + (upcoming ? "upcoming" : fresh ? "duty" : "expired")}>
-      <ShieldCheck size={13} />
+      <span className="status-dot" aria-hidden="true" />
       {upcoming
         ? `Nöbet başlangıcı ${clock(startIso!)}`
         : confirmedOpen
