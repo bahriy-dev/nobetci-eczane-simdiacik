@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
 import { SiteMark } from "@/components/site-mark";
 import { SiteFooter } from "@/components/site-footer";
 import { siteOrigin, ogImage } from "@/lib/site-config";
@@ -21,9 +22,12 @@ export default function SourcesPage() {
     <>
       <header className="header">
         <SiteMark />
-        <Link className="legal-back" href="/">
-          Eczane bul
-        </Link>
+        <div className="header-actions">
+          <Link className="legal-back" href="/">
+            <ArrowLeft size={15} />
+            Eczane bul
+          </Link>
+        </div>
       </header>
       <main className="legal-main">
         <div className="legal-title">

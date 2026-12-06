@@ -33,10 +33,12 @@ export function computeOverallStatus(counts: {
 
 let probeInFlight: Promise<void> | null = null;
 let lastProbeAt = 0;
-const PROBE_CACHE_MS = 5 * 60_000;
+const PROBE_CACHE_MS = 10 * 60_000;
+const PROBE_WAIT_BUDGET_MS = 12_000;
+const PROBE_CONCURRENCY = 10;
 
 /**
- * Runs a bounded concurrent verification pass across all 81 provinces when stale (>5m) or forced.
+ * Runs a bounded concurrent verification pass across all 81 provinces when stale (>10m) or forced.
  * Never fabricates results; updates the shared integrity state directly from provider outcomes.
  */
 export async function refreshAllProvincesStatus(force = false): Promise<void> {
@@ -61,7 +63,7 @@ export async function refreshAllProvincesStatus(force = false): Promise<void> {
           .catch(() => undefined);
       }
     };
-    await Promise.all([worker(), worker(), worker(), worker()]);
+    await Promise.all(Array.from({ length: PROBE_CONCURRENCY }, () => worker()));
     lastProbeAt = Date.now();
   })().finally(() => {
     probeInFlight = null;
@@ -70,9 +72,18 @@ export async function refreshAllProvincesStatus(force = false): Promise<void> {
   return probeInFlight;
 }
 
-export async function getSystemStatusSnapshot(options: { probe?: boolean } = {}) {
+export async function getSystemStatusSnapshot(options: { probe?: boolean; maxWaitMs?: number } = {}) {
   if (options.probe) {
-    await refreshAllProvincesStatus(false);
+    if (lastProbeAt > 0) {
+      // Stale-while-revalidate: refresh in background without blocking page render.
+      void refreshAllProvincesStatus(false);
+    } else {
+      const waitMs = Math.max(0, options.maxWaitMs ?? PROBE_WAIT_BUDGET_MS);
+      const pending = refreshAllProvincesStatus(false);
+      if (waitMs > 0) {
+        await Promise.race([pending, new Promise<void>((resolve) => setTimeout(resolve, waitMs))]);
+      }
+    }
   }
 
   const integrity = getIntegrityOverview();
@@ -86,6 +97,7 @@ export async function getSystemStatusSnapshot(options: { probe?: boolean } = {})
   return {
     generatedAt: new Date().toISOString(),
     overallStatus,
+    probeInProgress: Boolean(probeInFlight),
     counts: integrity.counts,
     records: integrity.records,
     api: {

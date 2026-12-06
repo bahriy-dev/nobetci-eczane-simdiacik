@@ -106,30 +106,32 @@ export function PharmacyDetail({
           Bu eczanenin telefon bilgisi paylaşılmamış. Yol tarifi ve adres bilgilerini kullanabilirsin.
         </p>
       )}
-      {date && (
-        <div className="detail-date">
-          <CalendarDays size={15} />
-          <span>Nöbet günü: {date}</span>
-        </div>
-      )}
-      {(p.opens || p.dutyStartsAt) && Number.isFinite(Date.parse((p.opens ?? p.dutyStartsAt)!)) && (
-        <div className="detail-date">
-          <Clock size={15} />
-          <span>Nöbet başlangıcı: {pharmacyTimestamp((p.opens ?? p.dutyStartsAt)!)}</span>
-        </div>
-      )}
-      {(p.closes || p.dutyEndsAt) && Number.isFinite(Date.parse((p.closes ?? p.dutyEndsAt)!)) && (
-        <div className="detail-date">
-          <Clock size={15} />
-          <span>Nöbet bitişi: {pharmacyTimestamp((p.closes ?? p.dutyEndsAt)!)}</span>
-        </div>
-      )}
-      {pharmacyLocationNote(p) && (
-        <div className="detail-date">
-          <MapPin size={15} />
-          <span>{pharmacyLocationNote(p)}</span>
-        </div>
-      )}
+      <div className="detail-meta-list">
+        {date && (
+          <div className="detail-date">
+            <CalendarDays size={15} />
+            <span>Nöbet günü: {date}</span>
+          </div>
+        )}
+        {(p.opens || p.dutyStartsAt) && Number.isFinite(Date.parse((p.opens ?? p.dutyStartsAt)!)) && (
+          <div className="detail-date">
+            <Clock size={15} />
+            <span>Nöbet başlangıcı: {pharmacyTimestamp((p.opens ?? p.dutyStartsAt)!)}</span>
+          </div>
+        )}
+        {(p.closes || p.dutyEndsAt) && Number.isFinite(Date.parse((p.closes ?? p.dutyEndsAt)!)) && (
+          <div className="detail-date">
+            <Clock size={15} />
+            <span>Nöbet bitişi: {pharmacyTimestamp((p.closes ?? p.dutyEndsAt)!)}</span>
+          </div>
+        )}
+        {pharmacyLocationNote(p) && (
+          <div className="detail-date">
+            <MapPin size={15} />
+            <span>{pharmacyLocationNote(p)}</span>
+          </div>
+        )}
+      </div>
       <div className="detail-utility-actions">
         <button onClick={onShare}>
           <Share2 size={17} />

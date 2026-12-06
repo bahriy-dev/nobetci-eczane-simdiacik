@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { Metadata } from "next";
+import { ArrowLeft } from "lucide-react";
 import { siteOrigin, ogImage } from "@/lib/site-config";
 import { cityGuides } from "@/lib/city-guides";
 import { SiteFooter } from "@/components/site-footer";
@@ -60,9 +61,12 @@ export default function Guide() {
     <>
       <header className="header">
         <SiteMark />
-        <Link className="legal-back" href="/">
-          Eczane bul →
-        </Link>
+        <div className="header-actions">
+          <Link className="legal-back" href="/">
+            <ArrowLeft size={15} />
+            Eczane bul
+          </Link>
+        </div>
       </header>
       <main className="legal-main">
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }} />

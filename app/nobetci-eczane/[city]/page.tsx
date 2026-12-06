@@ -236,7 +236,7 @@ export default async function CityGuidePage({
                 Gitmeden önce telefonla teyit et.
               </p>
               {duty!.places.length > dutyPlaces.length && <p className="city-duty-meta">Bu sayfada {duty!.places.length} kaydın ilk {dutyPlaces.length} tanesi gösteriliyor. İlçe ve konumla aramak için aşağıdaki arama bölümünü kullanın.</p>}
-              {duty!.warnings?.length ? <aside className="city-duty-meta" aria-label="Veri kapsamı"><ul>{duty!.warnings.map(warning => <li key={warning}>{warning}</li>)}</ul></aside> : null}
+              {duty!.warnings?.length ? <aside className="city-duty-warnings" aria-label="Veri kapsamı"><ul>{duty!.warnings.map(warning => <li key={warning}>{warning}</li>)}</ul></aside> : null}
               <ol className="city-duty-list">
                 {dutyPlaces.map((place) => (
                   <li key={place.id}>

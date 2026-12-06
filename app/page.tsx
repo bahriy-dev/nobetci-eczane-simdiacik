@@ -780,6 +780,7 @@ export default function Home() {
         <SiteMark />
         <div className="header-actions">
           <Link className="header-link" href="/nobetci-eczane-rehberi">Nasıl çalışır?</Link>
+          <Link className="header-link" href="/status">Sistem durumu</Link>
           <button
             className="location"
             onClick={() => setLocOpen(true)}
@@ -824,6 +825,11 @@ export default function Home() {
             >
               ya da il / ilçe seç
             </button>
+            <ul className="start-highlights" aria-label="Öne çıkan özellikler">
+              <li>Resmî oda verisi</li>
+              <li>81 il kapsamı</li>
+              <li>Gerçek yol süresi</li>
+            </ul>
             <p className="sr-only" role="status">
               {geoState}
             </p>

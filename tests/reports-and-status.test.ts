@@ -146,9 +146,14 @@ test("Public /api/status and /api/health?detail=1 never leak secrets or API keys
     assert.equal(statusRes.status, 200);
     const statusText = await statusRes.text();
     assert.doesNotMatch(statusText, /super-secret/);
-    const statusJson = JSON.parse(statusText) as { provinces: unknown[]; overallStatus: string };
+    const statusJson = JSON.parse(statusText) as {
+      provinces: unknown[];
+      overallStatus: string;
+      probeInProgress: boolean;
+    };
     assert.equal(statusJson.provinces.length, 81);
     assert.equal(statusJson.overallStatus, "Degraded");
+    assert.equal(typeof statusJson.probeInProgress, "boolean");
 
     const healthRes = await healthGET(new Request("https://example.test/api/health?detail=1"));
     assert.equal(healthRes.status, 200);

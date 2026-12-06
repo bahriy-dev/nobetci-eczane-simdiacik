@@ -72,7 +72,7 @@ export function ReportDialog({
           <span>
             <Flag size={20} />
           </span>
-          <div>
+          <div className="report-heading-copy">
             <DialogTitle>Hata bildir</DialogTitle>
             <DialogDescription>
               {place ? pharmacyDisplayName(place.name) : "Eczane bilgisi"} için düzeltme kaydı oluştur.
