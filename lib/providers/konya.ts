@@ -47,7 +47,7 @@ export function parseKonyaPharmacies(html:string,payload:unknown,params:SearchPa
     places.push({id:'keo-'+key,name:/eczane/i.test(name)?name:`${name} Eczanesi`,category:'Eczane',lat:row.lat,lng:row.lon,address:`${row.adres} · ${district}`,phone,status:'unknown',allDay:false,duty:true,dutyDate:request.date,verification:'official-duty',verifiedUntil,hours:`Resmî nöbet tarihi: ${request.date}. Bölgelere göre nöbet saatleri değişebilir; gitmeden önce ara.`,distance,source,sourceUrl:KONYA_SOURCE_URL,fetchedAt});
   }
   if(skipped===cards.length)throw new Error('Konya nöbet kayıtlarının adres ve konumları doğrulanamadı.');
-  return {places:places.sort((a,b)=>a.distance-b.distance),source,fetchedAt,coverage:source+' güncel resmî nöbet listesi',...(skipped?{partial:true,warnings:[`${skipped} Konya nöbet kaydı, adres veya konum doğrulanamadığı için gösterilmedi.`]}:{})};
+  return {places:places.sort((a,b)=>(a.distance??Infinity)-(b.distance??Infinity)),source,fetchedAt,coverage:source+' güncel resmî nöbet listesi',...(skipped?{partial:true,warnings:[`${skipped} Konya nöbet kaydı, adres veya konum doğrulanamadığı için gösterilmedi.`]}:{})};
 }
 
 export const konyaPharmacyProvider:PlacesProvider={async search(params){

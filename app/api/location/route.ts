@@ -7,9 +7,15 @@ import {
   rateLimitResponse,
   requestRateLimitKey,
 } from "@/lib/request-rate-limit";
-import { claimNominatimSlot, NOMINATIM_USER_AGENT } from "@/lib/nominatim";
+import {
+  interactiveWaitMs,
+  NOMINATIM_USER_AGENT,
+  waitNominatimSlot,
+} from "@/lib/nominatim";
+
 const cache = new Map<string, { value: unknown; expires: number }>();
 const allowLocation = createRequestRateLimiter({ limit: 12, windowMs: 60_000 });
+
 export async function GET(request: Request) {
   const params = new URL(request.url).searchParams,
     q = params.get("q")?.trim(),
@@ -33,7 +39,13 @@ export async function GET(request: Request) {
     return Response.json(cached.value, {
       headers: { "Cache-Control": "no-store" },
     });
-  if (!claimNominatimSlot())
+
+  try {
+    await waitNominatimSlot(Date.now() + interactiveWaitMs, {
+      first: true,
+      signal: AbortSignal.any([request.signal, AbortSignal.timeout(interactiveWaitMs)]),
+    });
+  } catch {
     return Response.json(
       { error: "Konum hizmeti meşgul. Biraz sonra tekrar dene." },
       {
@@ -41,6 +53,8 @@ export async function GET(request: Request) {
         headers: { "Retry-After": "2", "Cache-Control": "no-store" },
       },
     );
+  }
+
   try {
     const url = new URL(
       "https://nominatim.openstreetmap.org/" + (reverse ? "reverse" : "search"),
@@ -76,7 +90,7 @@ export async function GET(request: Request) {
         ? raw.map(parseResolvedLocation).filter((v) => v !== undefined)
         : undefined;
     if (result === undefined) throw new Error("Invalid location response");
-    if (cache.size >= 100) cache.delete(cache.keys().next().value!);
+    if (cache.size >= 200) cache.delete(cache.keys().next().value!);
     cache.set(key, { value: result, expires: Date.now() + 300000 });
     return Response.json(result, { headers: { "Cache-Control": "no-store" } });
   } catch {
