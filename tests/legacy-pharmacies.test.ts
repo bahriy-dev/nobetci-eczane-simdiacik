@@ -29,17 +29,20 @@ test('legacy source envelopes and missing names or usable addresses fail closed'
   assert.throws(()=>parseIzmirPharmacies({data:[izmirRow]},izmirParams,now));
 });
 
-test('missing, blank, swapped and nonnumeric coordinates are skipped without conversion guesses',()=>{
+test('missing, blank, swapped and nonnumeric coordinates stay unmapped in the list without conversion guesses',()=>{
   const invalid=[undefined,null,'',' ',{},'41garbage',Infinity,NaN];
   const rows=invalid.map((lat,index)=>({...ieoRow,sicil:200+index,lat}));
   rows.push({...ieoRow,sicil:300,lat:'29',lng:'41'});
   const ieo=parseIstanbulPharmacies({error:0,eczaneler:[ieoRow,...rows]},istanbulParams,now);
-  assert.deepEqual(ieo.places.map(place=>place.id),['ieo-123']);
+  assert.equal(ieo.places[0].id,'ieo-123');
+  assert.equal(ieo.places.length,10);
+  assert.ok(ieo.places.slice(1).every(p=>p.coordinatesVerified===false&&p.lat===undefined&&p.lng===undefined&&p.distance===undefined));
   assert.equal(ieo.partial,true);
   const izmir=parseIzmirPharmacies([izmirRow,...invalid.map((LokasyonX,index)=>({...izmirRow,EczaneId:index,LokasyonX})),{...izmirRow,EczaneId:100,LokasyonX:'27.13',LokasyonY:'38.42'}],izmirParams,now);
-  assert.equal(izmir.places.length,1);
+  assert.equal(izmir.places.length,10);
   assert.equal(izmir.places[0].lat,38.42);
   assert.equal(izmir.places[0].lng,27.13);
+  assert.ok(izmir.places.slice(1).every(p=>p.coordinatesVerified===false&&p.lat===undefined));
   assert.equal(izmir.partial,true);
 });
 
@@ -80,8 +83,8 @@ test('legacy records expire within five minutes and never outlive their duty lis
 });
 
 test('valid distant records yield an empty radius result rather than a false stale-source error',()=>{
-  assert.equal(parseIstanbulPharmacies({error:0,eczaneler:[{...ieoRow,lat:'42'}]},{...istanbulParams,radius:1},now).places.length,0);
-  assert.equal(parseIzmirPharmacies([{...izmirRow,LokasyonX:'39'}],{...izmirParams,radius:1},now).places.length,0);
+  assert.equal(parseIstanbulPharmacies({error:0,eczaneler:[{...ieoRow,lat:'41.25'}]},{...istanbulParams,radius:1},now).places.length,0);
+  assert.equal(parseIzmirPharmacies([{...izmirRow,LokasyonX:'38.9'}],{...izmirParams,radius:1},now).places.length,0);
 });
 
 test('source duty dates are preserved only where the record explicitly supplies one',()=>{

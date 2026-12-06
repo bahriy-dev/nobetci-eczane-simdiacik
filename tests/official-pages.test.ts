@@ -101,12 +101,15 @@ test('Samsun and Sinop are selected by their explicit official page sections', (
   assert.throws(() => parseGaziantepPharmacies(gaziantepPage(), { ...gaziantepParams, city: 'Kilis' }, now), /bu il/);
 });
 
-test('a missing location skips only its own card and cannot borrow a neighbor location', () => {
-  for (const [result, validName] of [
-    [parseSamsunPharmacies(samsunPage(samsunCard('KONUMSUZ', null) + samsunCard('GEÇERLİ')), samsunParams, now), 'GEÇERLİ'],
-    [parseGaziantepPharmacies(gaziantepPage(gaziantepCard('KONUMSUZ', null) + gaziantepCard('GEÇERLİ')), gaziantepParams, now), 'GEÇERLİ'],
-  ] as const) {
-    assert.deepEqual(result.places.map(x => x.name), [validName]);
+test('a missing location keeps the card unmapped and cannot borrow a neighbor location', () => {
+  for (const result of [
+    parseSamsunPharmacies(samsunPage(samsunCard('KONUMSUZ', null) + samsunCard('GEÇERLİ')), samsunParams, now),
+    parseGaziantepPharmacies(gaziantepPage(gaziantepCard('KONUMSUZ', null) + gaziantepCard('GEÇERLİ')), gaziantepParams, now),
+  ]) {
+    assert.deepEqual(result.places.map(x => x.name), ['GEÇERLİ', 'KONUMSUZ']);
+    assert.equal(result.places[0].coordinatesVerified, true);
+    assert.equal(result.places[1].coordinatesVerified, false);
+    assert.equal(result.places[1].lat, undefined);
     assert.equal(result.partial, true);
     assert.match(result.warnings![0], /1 .*konumu doğrulanamadığı/);
   }
@@ -125,17 +128,31 @@ test('a missing or unsafe phone remains absent instead of using the adjacent car
   assert.equal(parseSamsunPharmacies(samsunPage(samsunCard(undefined, undefined, '0362 431 01 60 ext 99')), samsunParams, now).places[0].phone, undefined);
 });
 
-test('unsafe, non-numeric or mismatched map coordinates are never displayed', () => {
+test('unsafe, non-numeric or mismatched map coordinates are never displayed on map', () => {
   for (const point of ['36.342355,41.284270', 'NaN,36.342355', '0,0', '41.284270,Infinity']) {
-    assert.throws(() => parseSamsunPharmacies(samsunPage(samsunCard(undefined, point)), samsunParams, now), /konumları doğrulanamadı/);
+    const r = parseSamsunPharmacies(samsunPage(samsunCard(undefined, point)), samsunParams, now);
+    assert.equal(r.places.length, 1);
+    assert.equal(r.places[0].coordinatesVerified, false);
+    assert.equal(r.places[0].lat, undefined);
+    assert.equal(r.places[0].lng, undefined);
   }
   for (const point of ['0,0', '91,37.378117', '37.059723,181', 'Gaziantep', 'NaN,37.378117']) {
-    assert.throws(() => parseGaziantepPharmacies(gaziantepPage(gaziantepCard(undefined, point)), gaziantepParams, now), /konumları doğrulanamadı/);
+    const r = parseGaziantepPharmacies(gaziantepPage(gaziantepCard(undefined, point)), gaziantepParams, now);
+    assert.equal(r.places.length, 1);
+    assert.equal(r.places[0].coordinatesVerified, false);
+    assert.equal(r.places[0].lat, undefined);
+    assert.equal(r.places[0].lng, undefined);
   }
-  assert.throws(() => parseSamsunPharmacies(samsunPage().replace('www.google.com/maps', 'www.google.com.evil.example/maps'), samsunParams, now), /konumları doğrulanamadı/);
-  assert.throws(() => parseGaziantepPharmacies(gaziantepPage().replace('https://www.google.com/maps/dir/', 'javascript://www.google.com/maps/dir/'), gaziantepParams, now), /konumları doğrulanamadı/);
+  const evilSamsun = parseSamsunPharmacies(samsunPage().replace('www.google.com/maps', 'www.google.com.evil.example/maps'), samsunParams, now);
+  assert.equal(evilSamsun.places[0].coordinatesVerified, false);
+  assert.equal(evilSamsun.places[0].lat, undefined);
+  const jsGaziantep = parseGaziantepPharmacies(gaziantepPage().replace('https://www.google.com/maps/dir/', 'javascript://www.google.com/maps/dir/'), gaziantepParams, now);
+  assert.equal(jsGaziantep.places[0].coordinatesVerified, false);
+  assert.equal(jsGaziantep.places[0].lat, undefined);
   const conflicting = gaziantepCard().replace('</div></div>', '<a href="https://www.google.com/maps/dir/?destination=37.1,37.4">Other</a></div></div>');
-  assert.throws(() => parseGaziantepPharmacies(gaziantepPage(conflicting), gaziantepParams, now), /konumları doğrulanamadı/);
+  const confGaziantep = parseGaziantepPharmacies(gaziantepPage(conflicting), gaziantepParams, now);
+  assert.equal(confGaziantep.places[0].coordinatesVerified, false);
+  assert.equal(confGaziantep.places[0].lat, undefined);
 });
 
 test('card identity is stable, duplicates collapse and different pharmacies at one point survive', () => {

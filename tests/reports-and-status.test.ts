@@ -1,0 +1,163 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { POST as reportPOST, GET as reportGET } from "../app/api/reports/route";
+import { GET as statusGET } from "../app/api/status/route";
+import { GET as healthGET } from "../app/api/health/route";
+import { resetReportsForTests } from "../lib/reports";
+import { computeOverallStatus } from "../lib/status";
+import { recordProvinceFailure, recordProvinceSuccess, resetIntegrityForTests } from "../lib/integrity-monitor";
+
+test("Error reporting validates categories, blocks spam honeypot, prevents duplicates and never leaks PII", async () => {
+  resetReportsForTests();
+
+  const invalid = await reportPOST(
+    new Request("https://example.test/api/reports", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pharmacyId: "", category: "invalid" }),
+    }),
+  );
+  assert.equal(invalid.status, 400);
+
+  // Honeypot spam trap
+  const spam = await reportPOST(
+    new Request("https://example.test/api/reports", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-forwarded-for": "1.2.3.4" },
+      body: JSON.stringify({
+        pharmacyId: "eo-1",
+        pharmacyName: "Test Eczanesi",
+        province: "İstanbul",
+        source: "EczaneAPI",
+        category: "closed",
+        website: "http://spam.example",
+      }),
+    }),
+  );
+  assert.equal(spam.status, 202);
+
+  // Valid report
+  const valid = await reportPOST(
+    new Request("https://example.test/api/reports", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-forwarded-for": "1.2.3.5" },
+      body: JSON.stringify({
+        pharmacyId: "eo-1",
+        pharmacyName: "Örnek Eczanesi",
+        province: "İstanbul",
+        district: "Kadıköy",
+        source: "EczaneAPI",
+        category: "wrong-address",
+        note: "Kapı numarası 14 değil 18.",
+      }),
+    }),
+  );
+  assert.equal(valid.status, 201);
+  const body = (await valid.json()) as { ok: boolean; id: string; status: string };
+  assert.equal(body.ok, true);
+  assert.match(body.id, /^RPT-/);
+  assert.equal(body.status, "pending-review");
+
+  // Tracking GET returns status without exposing submitter IP
+  const lookup = await reportGET(new Request(`https://example.test/api/reports?id=${body.id}`));
+  assert.equal(lookup.status, 200);
+  const tracked = (await lookup.json()) as Record<string, unknown>;
+  assert.equal(tracked.id, body.id);
+  assert.equal(tracked.status, "pending-review");
+  assert.equal("1.2.3.5" in tracked, false);
+
+  // Duplicate report returns same ID without creating another
+  const dup = await reportPOST(
+    new Request("https://example.test/api/reports", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-forwarded-for": "1.2.3.5" },
+      body: JSON.stringify({
+        pharmacyId: "eo-1",
+        pharmacyName: "Örnek Eczanesi",
+        province: "İstanbul",
+        source: "EczaneAPI",
+        category: "wrong-address",
+      }),
+    }),
+  );
+  assert.equal(dup.status, 200);
+  const dupBody = (await dup.json()) as { id: string; duplicate: boolean };
+  assert.equal(dupBody.id, body.id);
+  assert.equal(dupBody.duplicate, true);
+});
+
+test("Status computation classifies Operational, Degraded, Partial Outage, Major Outage, Unknown accurately", () => {
+  assert.equal(
+    computeOverallStatus({ total: 81, operational: 0, partial: 0, unsupported: 0, failed: 0, unknown: 81 }),
+    "Unknown",
+  );
+  assert.equal(
+    computeOverallStatus({ total: 81, operational: 81, partial: 0, unsupported: 0, failed: 0, unknown: 0 }),
+    "Operational",
+  );
+  assert.equal(
+    computeOverallStatus({ total: 81, operational: 78, partial: 2, unsupported: 1, failed: 0, unknown: 0 }),
+    "Degraded",
+  );
+  assert.equal(
+    computeOverallStatus({ total: 81, operational: 65, partial: 0, unsupported: 0, failed: 16, unknown: 0 }),
+    "Partial Outage",
+  );
+  assert.equal(
+    computeOverallStatus({ total: 81, operational: 20, partial: 0, unsupported: 0, failed: 61, unknown: 0 }),
+    "Major Outage",
+  );
+});
+
+test("Public /api/status and /api/health?detail=1 never leak secrets or API keys", async () => {
+  resetIntegrityForTests();
+  const prevKey = process.env.ECZANELER_API_KEY;
+  const prevEapi = process.env.ECZANEAPI_KEY;
+  try {
+    process.env.ECZANELER_API_KEY = "super-secret-eczaneler-key";
+    process.env.ECZANEAPI_KEY = "super-secret-eczaneapi-key";
+    recordProvinceSuccess(
+      "Ankara",
+      {
+        places: [],
+        fetchedAt: new Date().toISOString(),
+        source: "Ankara Eczacı Odası",
+        sourceKind: "official",
+        integrity: {
+          sourceCount: 30,
+          ingestedCount: 30,
+          displayedCount: 30,
+          unlocatedCount: 0,
+          geocodedCount: 0,
+          invalidCoordCount: 0,
+          missingAddressCount: 0,
+          missingPhoneCount: 0,
+          duplicateCount: 0,
+          expiredCount: 0,
+          lossCount: 0,
+          lossRate: 0,
+        },
+      },
+      140,
+    );
+    recordProvinceFailure("Bursa", "upstream", 250);
+
+    const statusRes = await statusGET(new Request("https://example.test/api/status"));
+    assert.equal(statusRes.status, 200);
+    const statusText = await statusRes.text();
+    assert.doesNotMatch(statusText, /super-secret/);
+    const statusJson = JSON.parse(statusText) as { provinces: unknown[]; overallStatus: string };
+    assert.equal(statusJson.provinces.length, 81);
+    assert.equal(statusJson.overallStatus, "Degraded");
+
+    const healthRes = await healthGET(new Request("https://example.test/api/health?detail=1"));
+    assert.equal(healthRes.status, 200);
+    const healthText = await healthRes.text();
+    assert.doesNotMatch(healthText, /super-secret/);
+  } finally {
+    if (prevKey === undefined) delete process.env.ECZANELER_API_KEY;
+    else process.env.ECZANELER_API_KEY = prevKey;
+    if (prevEapi === undefined) delete process.env.ECZANEAPI_KEY;
+    else process.env.ECZANEAPI_KEY = prevEapi;
+  }
+});
