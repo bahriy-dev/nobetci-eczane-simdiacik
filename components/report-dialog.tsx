@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/compone
 import { REPORT_CATEGORIES, type ReportCategory } from "@/lib/report-categories";
 import type { Place } from "@/lib/places";
 import { pharmacyDisplayName } from "@/lib/pharmacy-presentation";
+import { track } from "@/lib/devcontrol";
 
 export function ReportDialog({
   place,
@@ -55,6 +56,7 @@ export function ReportDialog({
         throw new Error(data.error || "Bildirim gönderilemedi. Lütfen tekrar dene.");
       }
       setSubmittedId(data.id);
+      track("pharmacy_error_reported", { category, province: place.province || "Bilinmiyor" });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Bildirim gönderilemedi.");
     } finally {
@@ -65,6 +67,7 @@ export function ReportDialog({
   return (
     <Dialog open={Boolean(place)} onOpenChange={(open) => !open && resetAndClose()}>
       <DialogContent className="report-dialog" showCloseButton={false}>
+        <div className="panel-handle" aria-hidden="true" />
         <button className="panel-close" onClick={resetAndClose} aria-label="Kapat">
           <X size={20} />
         </button>

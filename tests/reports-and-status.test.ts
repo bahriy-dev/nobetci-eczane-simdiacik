@@ -1,6 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { POST as reportPOST, GET as reportGET } from "../app/api/reports/route";
+import {
+  POST as reportPOST,
+  GET as reportGET,
+  PATCH as reportPATCH,
+  OPTIONS as reportOPTIONS,
+} from "../app/api/reports/route";
 import { GET as statusGET } from "../app/api/status/route";
 import { GET as healthGET } from "../app/api/health/route";
 import { resetReportsForTests } from "../lib/reports";
@@ -164,5 +169,110 @@ test("Public /api/status and /api/health?detail=1 never leak secrets or API keys
     else process.env.ECZANELER_API_KEY = prevKey;
     if (prevEapi === undefined) delete process.env.ECZANEAPI_KEY;
     else process.env.ECZANEAPI_KEY = prevEapi;
+  }
+});
+
+test("Admin report list & status update require valid token, support DevControl CORS and update pending count", async () => {
+  resetReportsForTests();
+  const prevAdminToken = process.env.REPORTS_ADMIN_TOKEN;
+  try {
+    process.env.REPORTS_ADMIN_TOKEN = "admin-panel-secret-token";
+
+    const createdRes = await reportPOST(
+      new Request("https://example.test/api/reports", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-forwarded-for": "10.0.0.15" },
+        body: JSON.stringify({
+          pharmacyId: "adm-1",
+          pharmacyName: "Şifa Eczanesi",
+          province: "İstanbul",
+          district: "Beşiktaş",
+          source: "EczaneAPI",
+          category: "closed",
+          note: "Saat 23:10'da kepenk kapalıydı.",
+        }),
+      }),
+    );
+    assert.equal(createdRes.status, 201);
+    const created = (await createdRes.json()) as { id: string };
+
+    // Preflight CORS for bahriyilmaz.dev
+    const preflight = await reportOPTIONS(
+      new Request("https://example.test/api/reports", {
+        method: "OPTIONS",
+        headers: { Origin: "https://bahriyilmaz.dev" },
+      }),
+    );
+    assert.equal(preflight.status, 204);
+    assert.equal(preflight.headers.get("access-control-allow-origin"), "https://bahriyilmaz.dev");
+
+    // Unauthenticated list and patch must fail closed (401)
+    const unauthList = await reportGET(new Request("https://example.test/api/reports?list=1"));
+    assert.equal(unauthList.status, 401);
+    const unauthPatch = await reportPATCH(
+      new Request("https://example.test/api/reports", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: created.id, status: "resolved" }),
+      }),
+    );
+    assert.equal(unauthPatch.status, 401);
+
+    // Authenticated Bearer list returns full report with DevControl CORS
+    const authList = await reportGET(
+      new Request("https://example.test/api/reports?list=1&province=%C4%B0stanbul", {
+        headers: {
+          Authorization: "Bearer admin-panel-secret-token",
+          Origin: "https://devcontrol.up.railway.app",
+        },
+      }),
+    );
+    assert.equal(authList.status, 200);
+    assert.equal(
+      authList.headers.get("access-control-allow-origin"),
+      "https://devcontrol.up.railway.app",
+    );
+    const listJson = (await authList.json()) as {
+      summary: { totalReceived: number; pendingReview: number };
+      reports: Array<{ id: string; status: string; note?: string }>;
+    };
+    assert.equal(listJson.summary.totalReceived, 1);
+    assert.equal(listJson.summary.pendingReview, 1);
+    assert.equal(listJson.reports[0]?.id, created.id);
+    assert.equal(listJson.reports[0]?.note, "Saat 23:10'da kepenk kapalıydı.");
+
+    // Authenticated X-Api-Key PATCH updates report status
+    const patched = await reportPATCH(
+      new Request("https://example.test/api/reports", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Api-Key": "admin-panel-secret-token",
+          Origin: "https://bahriyilmaz.dev",
+        },
+        body: JSON.stringify({ id: created.id, status: "resolved" }),
+      }),
+    );
+    assert.equal(patched.status, 200);
+    assert.equal(patched.headers.get("access-control-allow-origin"), "https://bahriyilmaz.dev");
+
+    // Public tracking and summary reflect resolved state
+    const lookup = await reportGET(
+      new Request(`https://example.test/api/reports?id=${created.id}`),
+    );
+    const lookupJson = (await lookup.json()) as { status: string; updatedAt?: string };
+    assert.equal(lookupJson.status, "resolved");
+    assert.ok(lookupJson.updatedAt);
+
+    const summaryRes = await reportGET(new Request("https://example.test/api/reports"));
+    const summaryJson = (await summaryRes.json()) as {
+      pendingReview: number;
+      byStatus: Record<string, number>;
+    };
+    assert.equal(summaryJson.pendingReview, 0);
+    assert.equal(summaryJson.byStatus.resolved, 1);
+  } finally {
+    if (prevAdminToken === undefined) delete process.env.REPORTS_ADMIN_TOKEN;
+    else process.env.REPORTS_ADMIN_TOKEN = prevAdminToken;
   }
 });

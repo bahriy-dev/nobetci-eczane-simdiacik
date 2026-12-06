@@ -13,7 +13,7 @@ const sans = Plus_Jakarta_Sans({
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#6d5bd0",
+  themeColor: "#0f766e",
 };
 export const metadata: Metadata = {
   metadataBase: new URL(siteOrigin),
