@@ -456,7 +456,16 @@ export const pharmacyProvider: PlacesProvider = {
           const res = await searchEczaneApi(canonicalParams);
           recordProvinceSuccess(cityName, res, Date.now() - t0);
           return res;
-        } catch {
+        } catch (fallbackError) {
+          logEvent("warn", "eczaneapi_failed", {
+            provider: "EczaneAPI",
+            province: cityName,
+            errorKind: fallbackError instanceof SourceFailure ? fallbackError.kind : "upstream",
+            ...(fallbackError instanceof SourceFailure && fallbackError.status ? { status: fallbackError.status } : {}),
+            ...(fallbackError instanceof Error && !(fallbackError instanceof SourceFailure)
+              ? { detail: fallbackError.message.slice(0, 160) }
+              : {}),
+          });
           const failure = error instanceof SourceFailure ? error.kind : "upstream";
           recordProvinceFailure(cityName, failure, Date.now() - t0);
           throw error;

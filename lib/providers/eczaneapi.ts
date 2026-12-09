@@ -337,7 +337,12 @@ async function provinceRows(slug: string, key: string) {
       await storeRows(slug, day, rows);
       return rows;
     } catch (error) {
-      failedUntil.set(slug, Date.now() + retryAfterFailureMs);
+      // A 429 is a short burst limit: wait what the provider asks (or 90 s), not the full 30 minutes.
+      const pause =
+        error instanceof SourceFailure && error.kind === "rate-limited"
+          ? Math.min(retryAfterFailureMs, Math.max(90_000, (error.retryAfter ?? 0) * 1000))
+          : retryAfterFailureMs;
+      failedUntil.set(slug, Date.now() + pause);
       throw error;
     }
   })().finally(() => pending.delete(slug));

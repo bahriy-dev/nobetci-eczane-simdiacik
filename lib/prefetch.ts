@@ -2,6 +2,35 @@ import { dailySlots, nextPrefetchAt, parsePrefetchConfig, type PrefetchConfig } 
 import { refreshAllProvincesStatus } from "./status";
 import { getIntegrityOverview } from "./integrity-monitor";
 import { logEvent } from "./logger";
+import { resolveProvince } from "./province-bounds";
+import { pharmacyProvider } from "./providers/pharmacies";
+
+const RETRY_PASS_DELAY_MS = 100_000;
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms).unref?.());
+
+/** Second, sequential pass over provinces that failed (e.g. a burst limit hit during the parallel pass). */
+async function retryFailedProvinces(): Promise<number> {
+  const failed = getIntegrityOverview().provinces.filter((p) => p.status === "error");
+  if (!failed.length) return 0;
+  await sleep(RETRY_PASS_DELAY_MS);
+  for (const state of failed) {
+    const prov = resolveProvince(state.province);
+    if (!prov) continue;
+    await pharmacyProvider
+      .search({
+        city: prov.name,
+        lat: prov.center[0],
+        lng: prov.center[1],
+        radius: 2000,
+        category: "Eczane",
+        query: "",
+        demo: false,
+        scope: "province",
+      })
+      .catch(() => undefined);
+  }
+  return failed.length;
+}
 
 /**
  * Background prefetch: on a fixed nightly schedule (default 00:35, then every 3 hours) every
@@ -17,6 +46,8 @@ type PrefetchRun = {
   startedAt: string;
   finishedAt?: string;
   durationMs?: number;
+  /** Provinces that failed the parallel pass and were tried once more, one at a time. */
+  retried?: number;
   counts?: ReturnType<typeof getIntegrityOverview>["counts"];
   error?: string;
 };
@@ -35,7 +66,9 @@ export function runPrefetch(trigger: PrefetchRun["trigger"]): Promise<PrefetchRu
   logEvent("info", "prefetch_started", { detail: trigger });
 
   running = refreshAllProvincesStatus(true)
-    .then(() => {
+    .then(retryFailedProvinces)
+    .then((retried) => {
+      run.retried = retried;
       run.counts = getIntegrityOverview().counts;
     })
     .catch((error: unknown) => {
@@ -46,12 +79,14 @@ export function runPrefetch(trigger: PrefetchRun["trigger"]): Promise<PrefetchRu
       run.durationMs = Date.now() - t0;
       lastRun = run;
       const c = run.counts;
-      logEvent(run.error ? "error" : "info", "prefetch_completed", {
-        durationMs: run.durationMs,
-        detail: run.error
-          ? `${trigger}: ${run.error}`
-          : `${trigger}: working=${c?.working ?? 0} unsupported=${c?.unsupported ?? 0} failed=${c?.failed ?? 0} of ${c?.total ?? 0}`,
-      });
+      const detail = run.error
+        ? `${trigger}: ${run.error}`
+        : `${trigger}: working=${c?.working ?? 0} unsupported=${c?.unsupported ?? 0} failed=${c?.failed ?? 0} of ${c?.total ?? 0} (retried ${run.retried ?? 0})`;
+      logEvent(run.error ? "error" : "info", "prefetch_completed", { durationMs: run.durationMs, detail });
+      // The shared logger prints only warn/error; the run summary is printed here so it shows in Railway logs.
+      if (!run.error && process.env.NODE_ENV !== "test") {
+        console.info(JSON.stringify({ at: run.finishedAt, level: "info", event: "prefetch_completed", durationMs: run.durationMs, detail }));
+      }
       return run;
     })
     .finally(() => {
@@ -80,7 +115,9 @@ export function startPrefetchScheduler() {
   const boot = setTimeout(() => void runPrefetch("boot"), config.bootDelayMs);
   boot.unref?.();
   scheduleNext();
-  logEvent("info", "prefetch_scheduled", { detail: `slots=${dailySlots(config).join(",")} (Europe/Istanbul)` });
+  const detail = `slots=${dailySlots(config).join(",")} (Europe/Istanbul)`;
+  logEvent("info", "prefetch_scheduled", { detail });
+  console.info(JSON.stringify({ at: new Date().toISOString(), level: "info", event: "prefetch_scheduled", detail }));
 }
 
 export function getPrefetchState() {
