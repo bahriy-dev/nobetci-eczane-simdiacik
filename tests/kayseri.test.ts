@@ -28,12 +28,17 @@ test('Kayseri rejects old, future and impossible calendar dates',()=>{
     assert.throws(()=>parseKayseriPharmacies([{...fixture,watchDate}],params,now));
   }
 });
-test('Kayseri does not use repeated zero IDs and skips unusable coordinates',()=>{
+test('Kayseri does not use repeated zero IDs and keeps unusable coordinates unmapped',()=>{
   const result=parseKayseriPharmacies([fixture,fixture,{...fixture,name:'Second fixture',latitude:38.726},{...fixture,name:'Missing location',latitude:null}],params,now);
-  assert.equal(result.places.length,2);
-  assert.equal(new Set(result.places.map(p=>p.id)).size,2);
+  assert.equal(result.places.length,3);
+  assert.equal(new Set(result.places.map(p=>p.id)).size,3);
+  assert.equal(result.places.find(p=>p.name==='Missing location')?.coordinatesVerified,false);
+  assert.equal(result.places.find(p=>p.name==='Missing location')?.lat,undefined);
   assert.equal(result.partial,true);
-  assert.throws(()=>parseKayseriPharmacies([{...fixture,latitude:35.48,longitude:38.72}],params,now));
+  const swapped=parseKayseriPharmacies([{...fixture,latitude:35.48,longitude:38.72}],params,now);
+  assert.equal(swapped.places.length,1);
+  assert.equal(swapped.places[0].coordinatesVerified,false);
+  assert.equal(swapped.places[0].lat,undefined);
 });
 test('Kayseri expiry ends at the date boundary and malformed responses fail',()=>{
   const result=parseKayseriPharmacies([fixture],params,new Date('2026-10-07T20:59:00Z'));

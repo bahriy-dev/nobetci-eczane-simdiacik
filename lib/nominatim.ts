@@ -2,18 +2,20 @@
  * One queue for every OpenStreetMap Nominatim call in this server: its usage policy allows at most
  * one request per second from an identified client, and results must be cached by the caller.
  * A lookup someone is waiting for goes before background work, so one province's long list cannot
- * hold up another visitor's search.
+ * hold up another visitor's search. A single interactive lookup (/api/location) goes before both.
  */
 const spacingMs = 1100;
 let last = 0;
-type Waiting = { urgentUntil: number; release: () => void };
+type Waiting = { urgentUntil: number; first: boolean; release: () => void };
 const waiting: Waiting[] = [];
 let pumping: ReturnType<typeof setTimeout> | undefined;
 
-/** Claims the slot only if it is free now; interactive requests answer "busy" instead of waiting. */
+/** How long /api/location waits for its turn before answering "busy" (the picker gives up at 15 s). */
+export const interactiveWaitMs = 4_000;
+
+/** Claims the slot only if it is free now. */
 export function claimNominatimSlot() {
   const elapsed = Date.now() - last;
-  // A clock that went backwards (tests, NTP) must not lock the slot.
   if (elapsed >= 0 && elapsed < spacingMs) return false;
   last = Date.now();
   return true;
@@ -28,43 +30,42 @@ function pump() {
     return;
   }
   const now = Date.now();
-  // Lookups a search still waits for first (in arrival order), then the rest.
-  const index = Math.max(0, waiting.findIndex((item) => item.urgentUntil > now));
+  const firstIndex = waiting.findIndex((item) => item.first && item.urgentUntil > now);
+  const index =
+    firstIndex >= 0
+      ? firstIndex
+      : Math.max(0, waiting.findIndex((item) => item.urgentUntil > now));
   const [next] = waiting.splice(index, 1);
   last = now;
   next.release();
   if (waiting.length) pumping = setTimeout(pump, spacingMs);
 }
 
-/** Waits for a free slot; `urgentUntil` is when the search that needs it gives up waiting (0: background). */
-export function waitNominatimSlot(urgentUntil = 0) {
-  return new Promise<void>((release) => {
-    waiting.push({ urgentUntil, release });
-    if (!pumping) pump();
-  });
-}
-
 /**
- * For a visitor waiting on the answer: takes the slot now if it is free, otherwise queues ahead of
- * background lookups for at most `maxWaitMs`. Resolves false (and leaves the queue) when it times out,
- * so a long background geocoding run cannot starve "use my location".
+ * Waits for a free slot; `urgentUntil` is when the search that needs it gives up waiting (0: background).
+ * `first` puts a single interactive lookup ahead of every search's lookups; `signal` leaves the queue
+ * (the promise rejects) so a request that stopped waiting never spends a slot.
  */
-export function claimNominatimSlotWithin(maxWaitMs: number) {
-  if (!waiting.length && claimNominatimSlot()) return Promise.resolve(true);
-  return new Promise<boolean>((resolve) => {
+export function waitNominatimSlot(
+  urgentUntil = 0,
+  { first = false, signal }: { first?: boolean; signal?: AbortSignal } = {},
+) {
+  return new Promise<void>((release, reject) => {
+    if (signal?.aborted) return reject(signal.reason);
+    const leave = () => {
+      const index = waiting.indexOf(item);
+      if (index >= 0) waiting.splice(index, 1);
+      reject(signal!.reason);
+    };
     const item: Waiting = {
-      urgentUntil: Date.now() + maxWaitMs,
+      urgentUntil,
+      first,
       release: () => {
-        clearTimeout(timer);
-        resolve(true);
+        signal?.removeEventListener("abort", leave);
+        release();
       },
     };
-    const timer = setTimeout(() => {
-      const index = waiting.indexOf(item);
-      if (index < 0) return;
-      waiting.splice(index, 1);
-      resolve(false);
-    }, maxWaitMs);
+    signal?.addEventListener("abort", leave, { once: true });
     waiting.push(item);
     if (!pumping) pump();
   });
@@ -72,13 +73,23 @@ export function claimNominatimSlotWithin(maxWaitMs: number) {
 
 export const NOMINATIM_USER_AGENT = "SimdiAcik/1.0 (https://simdiacik.com)";
 
-export async function nominatimSearch(params: Record<string, string>, urgentUntil = 0) {
-  await waitNominatimSlot(urgentUntil);
+export async function nominatimSearch(
+  params: Record<string, string>,
+  urgentUntil = 0,
+  signal?: AbortSignal,
+) {
+  await waitNominatimSlot(urgentUntil, { signal });
   const url = new URL("https://nominatim.openstreetmap.org/search");
-  url.search = new URLSearchParams({ format: "json", countrycodes: "tr", addressdetails: "1", "accept-language": "tr", ...params }).toString();
+  url.search = new URLSearchParams({
+    format: "json",
+    countrycodes: "tr",
+    addressdetails: "1",
+    "accept-language": "tr",
+    ...params,
+  }).toString();
   const response = await fetch(url, {
     headers: { "User-Agent": NOMINATIM_USER_AGENT },
-    signal: AbortSignal.timeout(10_000),
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(10_000)]) : AbortSignal.timeout(10_000),
     cache: "no-store",
   });
   if (!response.ok) throw new Error("Nominatim " + response.status);

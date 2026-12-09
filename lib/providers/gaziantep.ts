@@ -132,23 +132,31 @@ export function parseGaziantepPharmacies(payload: unknown, params: SearchParams,
     const name = text(headings[0][1]), address = field(card, 'Adres'), district = field(card, 'İlçe');
     if (!name || name.length > 200 || !address || address.length > 1000 || !district || district.length > 100) throw new Error('Gaziantep nöbet kaynağının kart bilgileri doğrulanamadı.');
     const hrefs = Array.from(card.matchAll(/<a\b[^>]*>/gi), match => attribute(match[0], 'href'));
+    const hasMapLink = hrefs.some(href => {
+      try {
+        const url = new URL(href);
+        return url.hostname.includes('google.com') && url.pathname.startsWith('/maps');
+      } catch {
+        return /^javascript:/i.test(href);
+      }
+    });
     const point = pointFromLinks(hrefs);
-    if (!point) { skipped++; continue; }
+    if (!point) skipped++;
     const phones = hrefs.filter(href => /^tel:/i.test(href)).map(href => phoneNumber(href.slice(4)));
     const phone = phones.length === 1 ? phones[0] : undefined;
     if (!phone) missingPhone++;
-    const id = `gbb-${normalized(name)}-${point.lat}-${point.lng}`;
+    const id = point ? `gbb-${normalized(name)}-${point.lat}-${point.lng}` : `gbb-unlocated-${normalized(name)}-${normalized(district)}`;
     if (ids.has(id)) continue;
     ids.add(id);
-    const distance = distanceKm(params.lat, params.lng, point.lat, point.lng);
-    if (distance > params.radius) continue;
-    places.push({ id, name, category: 'Eczane', ...point, address: `${address} · ${district}, Gaziantep`, phone, distance, status: 'unknown', allDay: false, duty: true, dutyDate: today, verification: 'official-duty', verifiedUntil, fetchedAt, source, sourceUrl: GAZIANTEP_SOURCE_URL, hours: `Resmî nöbet tarihi: ${today.split('-').reverse().join('.')}. Başlangıç ve bitiş aralığı doğrulanmamış; telefonla teyit et.` });
+    const distance = point ? distanceKm(params.lat, params.lng, point.lat, point.lng) : undefined;
+    if (distance !== undefined && distance > params.radius) continue;
+    void hasMapLink;
+    places.push({ id, name, category: 'Eczane', ...(point ? { ...point, distance, distanceKind: 'straight-line' as const } : { distanceKind: 'unknown' as const }), coordinatesVerified: Boolean(point), address: `${address} · ${district}, Gaziantep`, province: 'Gaziantep', district, phone, status: 'unknown', allDay: false, duty: true, dutyDate: today, verification: 'official-duty', verifiedUntil, verifiedAt: fetchedAt, expiresAt: verifiedUntil, fetchedAt, source, sourceKind: 'official', sourceUrl: GAZIANTEP_SOURCE_URL, officialSourceUrl: GAZIANTEP_SOURCE_URL, hours: `Resmî nöbet tarihi: ${today.split('-').reverse().join('.')}. Başlangıç ve bitiş aralığı doğrulanmamış; telefonla teyit et.` });
   }
-  if (skipped === cards.length) throw new Error('Gaziantep nöbet kayıtlarının konumları doğrulanamadı.');
   const warnings: string[] = [];
-  if (skipped) warnings.push(`${skipped} Gaziantep nöbet kaydı, konumu doğrulanamadığı için gösterilmedi.`);
+  if (skipped) warnings.push(`${skipped} Gaziantep nöbet kaydı, konumu doğrulanamadığı için haritada gösterilmiyor ancak listede yer alıyor.`);
   if (missingPhone) warnings.push(`${missingPhone} Gaziantep nöbet kaydının telefon bilgisi doğrulanamadı.`);
-  return { places: places.sort((a, b) => a.distance - b.distance), source, fetchedAt, coverage: `${source} güncel resmî nöbet listesi`, ...(warnings.length ? { partial: true, warnings } : {}) };
+  return { places: places.sort((a, b) => (a.distance ?? Infinity) - (b.distance ?? Infinity)), source, fetchedAt, coverage: `${source} güncel resmî nöbet listesi`, ...(warnings.length ? { partial: true, warnings } : {}) };
 }
 
 export async function searchGaziantepPharmacies(params: SearchParams): Promise<PlacesResult> {

@@ -24,10 +24,16 @@ test('only the running duty day is shown: yesterday until 09:00, today after',()
   assert.deepEqual(names('2026-11-03T07:00:00Z'),['ECZANE 2']); // 10:00
 });
 
-test('withheld addresses send people to the phone; rows without a point or of another province are left out',()=>{
+test('withheld addresses send people to the phone; rows without a point stay in the list unmapped while other provinces are left out',()=>{
   const rows=body([row(1,'2026-11-03',{address:null}),row(2,'2026-11-03',{location:null}),row(3,'2026-11-03',{city:{name:'Yalova',slug:'yalova'}})]);
   const result=parseEczaneApi(rows,params('İstanbul',41,29),new Date('2026-11-03T12:00:00Z'));
-  assert.deepEqual(result.places.map(p=>p.name),['ECZANE 1']);
+  assert.deepEqual(result.places.map(p=>p.name),['ECZANE 1','ECZANE 2']);
+  assert.equal(result.places[0].coordinatesVerified,true);
+  assert.equal(result.places[1].coordinatesVerified,false);
+  assert.equal(result.places[1].lat,undefined);
+  assert.equal(result.places[1].distance,undefined);
+  assert.equal(result.places[1].province,'İstanbul');
+  assert.equal(result.places[1].district,'Kadıköy');
   assert.match(result.places[0].address,/Kadıköy · adres paylaşılmamış/);assert.equal(result.places[0].phone,'02161112233');
   assert.ok(result.warnings?.some(w=>/telefonla sor/.test(w)));
   assert.throws(()=>parseEczaneApi(body([row(1,'2026-10-30')]),params('İstanbul',41,29),new Date('2026-11-03T12:00:00Z')),/güncel değil/);

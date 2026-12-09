@@ -15,8 +15,6 @@ import {
   Search,
   MapPin,
   Pill,
-  Moon,
-  Sun,
   SlidersHorizontal,
   Map,
   LayoutList,
@@ -54,12 +52,15 @@ import { Toaster, toast } from "sonner";
 import { RegionPicker } from "@/components/region-picker";
 import {
   filterPlaces,
+  hasVerifiedCoordinates,
   parsePlacesResult,
+  sortPharmaciesByProximity,
   type Place,
   type PlacesResult,
 } from "@/lib/places";
 import { PharmacyCard } from "@/components/pharmacy-card";
 import { PharmacyDetail } from "@/components/pharmacy-detail";
+import { ReportDialog } from "@/components/report-dialog";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteMark } from "@/components/site-mark";
 import { OfficialDistrictList } from "@/components/official-district-list";
@@ -71,6 +72,7 @@ import {
 } from "@/lib/pharmacy-presentation";
 import { getPharmacySource } from "@/lib/pharmacy-sources";
 import { fetchJsonWithRetry } from "@/lib/retry-fetch";
+import { countBucket, track } from "@/lib/devcontrol";
 import { SelectionGuard } from "@/lib/selection-guard";
 import { getPositionWithTimeoutRetry } from "@/lib/geolocation";
 import {
@@ -88,10 +90,6 @@ import {
 } from "@/lib/saved-region";
 import { useSearchFilters } from "@/lib/use-search-filters";
 import {
-  subscribeTheme,
-  readTheme,
-  serverTheme,
-  writeTheme,
   subscribeNetwork,
   readNetwork,
   serverNetwork,
@@ -180,10 +178,10 @@ export default function Home() {
     [now, setNow] = useState(() => Date.now()),
     [limit, setLimit] = useState(8),
     [focused, setFocused] = useState<string | null>(null),
-    [helpOpen, setHelpOpen] = useState(false);
+    [helpOpen, setHelpOpen] = useState(false),
+    [reporting, setReporting] = useState<Place | null>(null);
   const locationChosen = Boolean(location.city);
-  const dark = useSyncExternalStore(subscribeTheme, readTheme, serverTheme),
-    online = useSyncExternalStore(subscribeNetwork, readNetwork, serverNetwork);
+  const online = useSyncExternalStore(subscribeNetwork, readNetwork, serverNetwork);
   const wasOnline = useRef(online);
   const wideScreen = useSyncExternalStore(
     subscribeWideScreen,
@@ -272,6 +270,7 @@ export default function Home() {
   const requestDeviceLocation = useCallback(() => {
     if (locationPending) return;
     initialLocationRequest.current = true;
+    track("pharmacy_search_started", { method: "gps" });
     const attempt = selectionGuard.current.begin();
     if (!navigator.geolocation) {
       setGeoState(
@@ -442,10 +441,6 @@ export default function Home() {
     return () => clearTimeout(t);
   }, [query]);
   useEffect(() => {
-    if (dark === readTheme())
-      document.documentElement.classList.toggle("dark", dark);
-  }, [dark]);
-  useEffect(() => {
     if (!location.city) return;
     const controller = new AbortController();
     fetchJsonWithRetry<PlacesResult>(
@@ -463,6 +458,10 @@ export default function Home() {
       .then((raw) => {
         if (controller.signal.aborted) return;
         const d = parsePlacesResult(raw);
+        track("pharmacy_search_completed", {
+          result: d.places.length ? "results" : "empty",
+          count: countBucket(d.places.length),
+        });
         setResource({
           key: requestKey,
           context: searchContext,
@@ -476,6 +475,7 @@ export default function Home() {
       })
       .catch((e) => {
         if (!controller.signal.aborted) {
+          track("pharmacy_search_completed", { result: "error", count: "0" });
           setSelected(null);
           setResource({
             key: requestKey,
@@ -537,6 +537,10 @@ export default function Home() {
     ).catch(() => {});
     return () => lifecycle.abort();
   }, [setQuery]);
+  const selectedDistrict =
+    location.label.includes(",") && !provinceOverview
+      ? location.label.split(",")[0].trim()
+      : undefined;
   const results = useMemo(
     () =>
       filterPlaces(data?.places || [], {
@@ -548,12 +552,18 @@ export default function Home() {
         favorites: [],
         query: debounced,
         now,
+        district: selectedDistrict,
+        provinceOverview,
       }).sort((a, b) =>
         provinceOverview || sort === "name"
           ? a.name.localeCompare(b.name, "tr")
-          : a.distance - b.distance,
+          : sortPharmaciesByProximity(a, b),
       ),
-    [data, radius, provinceOverview, hasPhone, debounced, now, sort],
+    [data, radius, provinceOverview, hasPhone, debounced, now, sort, selectedDistrict],
+  );
+  const nearestLocated = useMemo(
+    () => results.filter(hasVerifiedCoordinates)[0] ?? null,
+    [results],
   );
   const mapCenter = useMemo<[number, number]>(
     () => [location.lat, location.lng],
@@ -605,7 +615,6 @@ export default function Home() {
   );
   const pharmacySource = getPharmacySource(location.city);
   const sourceLinkLabel = "Nöbet listesini aç";
-  const changeTheme = () => writeTheme(!dark);
   const clearFilters = () => {
     updateFilters({
       query: "",
@@ -631,6 +640,7 @@ export default function Home() {
     setLocLoading(false);
   };
   const selectRegion = (next: Location) => {
+    track("pharmacy_search_started", { method: "manual" });
     if (rememberRegion) saveRegion(next);
     else clearSavedRegion();
     setLocation(next);
@@ -656,6 +666,7 @@ export default function Home() {
     toast.success("Kayıtlı konum silindi.");
   };
   const searchLocation = async () => {
+    track("pharmacy_search_started", { method: "address" });
     locationRequest.current?.abort();
     const controller = new AbortController();
     locationRequest.current = controller;
@@ -696,13 +707,13 @@ export default function Home() {
       toast.info("Paylaşım tamamlanmadı.");
     }
   };
-  const controls = (
+  const renderControls = (includeRadius: boolean) => (
     <>
       <label className="switch-label">
         <Switch checked={hasPhone} onCheckedChange={setHasPhone} />
         Telefonu olanlar
       </label>
-      {!provinceOverview && (
+      {includeRadius && !provinceOverview && (
         <Select value={radius} onValueChange={changeRadius}>
           <SelectTrigger aria-label="Arama mesafesi" className="filter-select">
             <SelectValue />
@@ -726,7 +737,7 @@ export default function Home() {
           )}
           <SelectItem value="name">A–Z</SelectItem>
         </SelectContent>
-      </Select>{" "}
+      </Select>
     </>
   );
   const chooseMapPharmacy = (p: Place) => {
@@ -794,7 +805,8 @@ export default function Home() {
       <header className="header">
         <SiteMark />
         <div className="header-actions">
-          <Link className="header-link" href="/nobetci-eczane-rehberi">Nasıl çalışır?</Link>
+          <Link className="header-link" href="/nobetci-eczane-rehberi">Rehber</Link>
+          <Link className="header-link" href="/status">Durum</Link>
           <button
             className="location"
             onClick={() => setLocOpen(true)}
@@ -812,13 +824,6 @@ export default function Home() {
             </span>
             <ChevronDown size={14} />
           </button>
-          <button
-            className="icon"
-            onClick={changeTheme}
-            aria-label={dark ? "Açık temaya geç" : "Koyu temaya geç"}
-          >
-            {dark ? <Sun size={19} /> : <Moon size={19} />}
-          </button>
         </div>
       </header>
       <main className="pharmacy-main" id="eczaneler" tabIndex={-1}>
@@ -826,86 +831,29 @@ export default function Home() {
           <h1 className="sr-only">Yakınındaki nöbetçi eczaneleri bul</h1>
         )}
         {!locationChosen && (
-          <section className="desk" aria-labelledby="location-start-title">
-            <div className="desk-copy">
-              <p className="desk-kicker">
-                <span className="live-dot" aria-hidden="true" />
-                Bugünün nöbeti
-              </p>
-              <h1 id="location-start-title">
-                Yakınındaki nöbetçi eczaneyi bul.
-              </h1>
-              <p>
-                Konumunu kullan ya da ilini seç. Liste resmî nöbet
-                kaynaklarından gelir; gitmeden önce telefonla teyit et.
-              </p>
-              <div className="location-start-actions">
-                <button
-                  className="primary"
-                  disabled={locationPending}
-                  onClick={requestDeviceLocation}
-                >
-                  <LocateFixed size={17} />
-                  {locationPending ? "Konum aranıyor…" : "Konumumu kullan"}
-                </button>
-                <button
-                  className="location-manual"
-                  onClick={() => {
-                    setLocationTab("region");
-                    setLocOpen(true);
-                  }}
-                >
-                  İl / ilçe seç
-                </button>
-              </div>
-              <p className="signal-note">
-                <MapPin size={13} /> Konum paylaşmadan il ve ilçe seçebilirsin.
-              </p>
-            </div>
-            <aside className="desk-panel" aria-label="Nasıl çalışır">
-              <ol>
-                <li>
-                  <span className="step-index">1</span>
-                  <span>
-                    <b>Konum</b>
-                    Cihazın ya da seçtiğin ilçe.
-                  </span>
-                </li>
-                <li>
-                  <span className="step-index">2</span>
-                  <span>
-                    <b>Liste</b>
-                    Bugünün kayıtları, en yakından.
-                  </span>
-                </li>
-                <li>
-                  <span className="step-index">3</span>
-                  <span>
-                    <b>Teyit</b>
-                    Önce ara, sonra yol tarifi al.
-                  </span>
-                </li>
-              </ol>
-            </aside>
-            <nav className="signal-cities" aria-label="Popüler şehirler">
-              <span>Şehrinden başla</span>
-              {[
-                ["istanbul", "İstanbul"],
-                ["ankara", "Ankara"],
-                ["izmir", "İzmir"],
-                ["bursa", "Bursa"],
-                ["antalya", "Antalya"],
-              ].map(([slug, name]) => (
-                <Link key={slug} href={"/nobetci-eczane/" + slug}>
-                  {name}
-                </Link>
-              ))}
-            </nav>
-            {geoState && (
-              <p className="location-start-status" role="status">
-                {geoState}
-              </p>
-            )}
+          <section className="start" aria-labelledby="location-start-title">
+            <h1 id="location-start-title">Nöbetçi eczane bul</h1>
+            <p>Sana en yakın açık eczaneyi hemen gösterelim.</p>
+            <button
+              className="primary start-primary"
+              disabled={locationPending}
+              onClick={requestDeviceLocation}
+            >
+              <LocateFixed size={19} />
+              {locationPending ? "Konum aranıyor…" : "Konumumu kullan"}
+            </button>
+            <button
+              className="start-manual location-manual"
+              onClick={() => {
+                setLocationTab("region");
+                setLocOpen(true);
+              }}
+            >
+              İl / ilçe seç
+            </button>
+            <p className="sr-only" role="status">
+              {geoState}
+            </p>
           </section>
         )}
         {!locationChosen && geoState && !locationPending && (
@@ -919,94 +867,98 @@ export default function Home() {
         {locationChosen && (
           <section className="pharmacy-results">
             <div className="results-toolbar">
-              <div className="results-overview">
-              <div className="section-heading">
-                <div className="results-heading-copy">
-                  <h2>Nöbetçi eczaneler</h2>
-                </div>
-                <div className="view-controls">
-                  <button
-                    className="refresh-button"
-                    disabled={loading}
-                    onClick={() => setRefresh((v) => v + 1)}
-                    aria-label="Eczaneleri yenile"
-                  >
-                    <RefreshCw size={16} className={loading ? "spin" : ""} />
-                  </button>
-                  <button
-                    className="share-area-button"
-                    onClick={() => void shareSearchArea()}
-                    aria-label="Bu bölge bağlantısını paylaş"
-                    title="Bölgeyi paylaş"
-                  >
-                    <Share2 size={16} />
-                  </button>
-                  <button
-                    className="mobile-filter"
-                    onClick={() => setFilterOpen(true)}
-                    aria-label="Eczane filtrelerini aç"
-                  >
-                    <SlidersHorizontal size={17} />
-                    <span>Filtrele</span>
-                  </button>
-                </div>
-              </div>
-              <div className="results-context-card">
-                <span className="results-context-icon" aria-hidden="true">
-                  <MapPin size={19} />
-                </span>
-                <div className="results-context-body">
-                  <strong>{location.label}</strong>
-                  {data?.fetchedAt &&
-                  Number.isFinite(Date.parse(data.fetchedAt)) ? (
-                    <span
-                      className="results-context-updated"
-                      title={data.source}
+              <div className="results-header">
+                <div className="section-heading">
+                  <div className="results-heading-copy">
+                    <h2>
+                      {location.label.split(",")[0]}
+                      {location.label.includes(",") && (
+                        <span> · {location.label.split(",").slice(1).join(",").trim()}</span>
+                      )}
+                    </h2>
+                    <button
+                      type="button"
+                      className="inline-link-btn"
+                      onClick={() => setLocOpen(true)}
                     >
-                      Son kontrol <span aria-hidden="true">·</span>{" "}
+                      Bölge değiştir
+                    </button>
+                  </div>
+                  <div className="view-controls">
+                    <button
+                      className="refresh-button"
+                      disabled={loading}
+                      onClick={() => setRefresh((v) => v + 1)}
+                      aria-label="Eczaneleri yenile"
+                      title="Yenile"
+                    >
+                      <RefreshCw size={16} className={loading ? "spin" : ""} />
+                    </button>
+                    <button
+                      className="share-area-button"
+                      onClick={() => void shareSearchArea()}
+                      aria-label="Bu bölge bağlantısını paylaş"
+                      title="Paylaş"
+                    >
+                      <Share2 size={16} />
+                    </button>
+                    <button
+                      className="mobile-filter"
+                      onClick={() => setFilterOpen(true)}
+                      aria-label="Eczane filtrelerini aç"
+                    >
+                      <SlidersHorizontal size={16} />
+                      <span>Filtre</span>
+                    </button>
+                  </div>
+                </div>
+                <p className="results-meta" aria-live="polite">
+                  <strong>
+                    {loading
+                      ? "Nöbetçi eczaneler aranıyor…"
+                      : error
+                        ? "Liste alınamadı"
+                        : unsupported
+                          ? "Resmî nöbet listesi"
+                          : `${results.length} nöbetçi eczane`}
+                  </strong>
+                  {!provinceOverview && !loading && nearestLocated && (
+                    <span
+                      title={
+                        nearestLocated.distanceKind === "road"
+                          ? "Gerçek yol mesafesi ve tahmini sürüş süresi."
+                          : "Kuş uçuşu doğrusal mesafe; yol uzunluğu farklı olabilir."
+                      }
+                    >
+                      En yakın {distance(nearestLocated)}
+                    </span>
+                  )}
+                  {data?.fetchedAt && Number.isFinite(Date.parse(data.fetchedAt)) ? (
+                    <span title={data.source}>
+                      Son kontrol{" "}
                       <time dateTime={data.fetchedAt}>
-                        {new Date(data.fetchedAt).toLocaleString("tr-TR", {
+                        {new Date(data.fetchedAt).toLocaleTimeString("tr-TR", {
                           timeZone: "Europe/Istanbul",
-                          day: "2-digit",
-                          month: "short",
                           hour: "2-digit",
                           minute: "2-digit",
                         })}
                       </time>
+                      {data.sourceUpdatedAt &&
+                        Number.isFinite(Date.parse(data.sourceUpdatedAt)) && (
+                          <>
+                            {" · "}Kaynak{" "}
+                            <time dateTime={data.sourceUpdatedAt}>
+                              {new Date(data.sourceUpdatedAt).toLocaleTimeString("tr-TR", {
+                                timeZone: "Europe/Istanbul",
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })}
+                            </time>
+                          </>
+                        )}
                     </span>
-                  ) : (
-                    <span className="results-context-updated">
-                      Liste güncelleniyor…
-                    </span>
-                  )}
-                </div>
-              </div>
-              <div className="results-summary" aria-live="polite">
-                <span className="results-count">
-                  {loading
-                    ? "Aranıyor…"
-                    : error
-                      ? "Liste alınamadı"
-                      : unsupported
-                        ? "Resmî liste"
-                        : results.length + " eczane"}
-                </span>
-                {!provinceOverview && !loading && results[0] && (
-                  <span
-                    className="results-nearest"
-                    title="Doğrudan ölçülen yaklaşık mesafe; yol uzunluğu farklı olabilir."
-                  >
-                    <span>En yakın</span>
-                    <b>
-                      {distance(
-                        results.reduce((a, b) =>
-                          a.distance < b.distance ? a : b,
-                        ),
-                      )}
-                    </b>
-                  </span>
-                )}
-              </div>
+                  ) : null}
+                </p>
               </div>
               {data?.partial && (
                 <details className="source-quality-disclosure">
@@ -1043,7 +995,7 @@ export default function Home() {
                     setDebounced(query);
                   }}
                 >
-                  <Search size={19} />
+                  <Search size={18} />
                   <input
                     value={query}
                     maxLength={150}
@@ -1057,11 +1009,11 @@ export default function Home() {
                       aria-label="Aramayı temizle"
                       onClick={() => setQuery("")}
                     >
-                      <X size={17} />
+                      <X size={16} />
                     </button>
                   )}
                 </form>
-                <div className="filter-options">{controls}</div>
+                <div className="filter-options">{renderControls(false)}</div>
               </div>
               {provinceOverview ? (
                 <div className="distance-toolbar province-overview-toolbar">
@@ -1079,24 +1031,25 @@ export default function Home() {
                   <div
                     className="quick-distances"
                     role="group"
-                    aria-label="Hızlı mesafe filtreleri"
+                    aria-label="Arama mesafesi"
                   >
                     {["2", "5", "10", "20"].map((v) => (
                       <button
                         key={v}
-                        aria-pressed={radius === v}
+                        type="button"
                         className={radius === v ? "on" : ""}
+                        aria-pressed={radius === v}
                         onClick={() => changeRadius(v)}
                       >
                         {v} km
                       </button>
                     ))}
-                    {(query || hasPhone) && (
-                      <button className="clear-quick" onClick={clearFilters}>
-                        Filtreleri temizle <X size={12} />
-                      </button>
-                    )}
                   </div>
+                  {(query || hasPhone) && (
+                    <button className="clear-quick" onClick={clearFilters}>
+                      Filtreleri temizle <X size={12} />
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -1223,26 +1176,36 @@ export default function Home() {
                 ) : (
                   <>
                     <div className="pharmacy-list">
-                      {results
-                        .slice(0, provinceOverview ? results.length : limit)
-                        .map((p, i) => (
-                          <PharmacyCard
-                            key={p.id}
-                            p={p}
-                            number={i + 1}
-                            now={now}
-                            highlighted={hover === p.id || focused === p.id}
-                            closest={
-                              !provinceOverview &&
-                              sort === "distance" &&
-                              i === 0
-                            }
-                            hideDistance={provinceOverview}
-                            onOpen={() => choosePharmacy(p)}
-                            onHover={setHover}
-                            onCopy={() => void copyAddress(p)}
-                          />
-                        ))}
+                      {(() => {
+                        let pinNumber = 0;
+                        return results
+                          .slice(0, provinceOverview ? results.length : limit)
+                          .map((p, i) => {
+                            const hasPin = hasVerifiedCoordinates(p);
+                            if (hasPin) pinNumber += 1;
+                            return (
+                              <PharmacyCard
+                                key={p.id}
+                                p={p}
+                                number={hasPin ? pinNumber : undefined}
+                                now={now}
+                                highlighted={hover === p.id || focused === p.id}
+                                closest={
+                                  !provinceOverview &&
+                                  sort === "distance" &&
+                                  i === 0 &&
+                                  hasPin
+                                }
+                                hideDistance={provinceOverview}
+                                searchedProvince={location.city}
+                                onOpen={() => choosePharmacy(p)}
+                                onHover={setHover}
+                                onCopy={() => void copyAddress(p)}
+                                onReport={() => setReporting(p)}
+                              />
+                            );
+                          });
+                      })()}
                     </div>
                     {!provinceOverview && results.length > limit && (
                       <button
@@ -1311,23 +1274,7 @@ export default function Home() {
           </section>
         )}
       </main>
-      <SiteFooter
-        sourceUrl={pharmacySource.url}
-        onDiscover={() => {
-          if (!locationChosen) setLocOpen(true);
-          else document.getElementById("eczaneler")?.scrollIntoView();
-        }}
-        onMap={() => {
-          if (!locationChosen) {
-            setLocOpen(true);
-            return;
-          }
-          setMapMobile(true);
-          document.getElementById("eczaneler")?.scrollIntoView();
-        }}
-        onLocation={() => setLocOpen(true)}
-        onHelp={() => setHelpOpen(true)}
-      />
+      <SiteFooter />
       {locationChosen && (
         <div className="floating-map" role="group" aria-label="Sonuç görünümü">
           <button
@@ -1356,12 +1303,10 @@ export default function Home() {
         }}
       >
         <DialogContent
-          responsiveBottom
           className="location-dialog"
           {...locationFocus}
           showCloseButton={false}
         >
-          <div className="panel-handle" aria-hidden="true" />
           <button
             className="panel-close"
             onClick={closeLocation}
@@ -1375,8 +1320,8 @@ export default function Home() {
             </span>
             <div>
               <DialogTitle>Konumunu seç</DialogTitle>
-              <DialogDescription>
-                Yakınındaki eczaneleri görmek için konumunu kullan.
+              <DialogDescription className="sr-only">
+                Konumunu kullan ya da il ve ilçe seç.
               </DialogDescription>
             </div>
           </div>
@@ -1391,15 +1336,6 @@ export default function Home() {
             </span>
             <ArrowUpRight size={17} />
           </button>
-          <p className="location-privacy">
-            Konumun eczane araması ve bölgeyi belirlemek için kullanılır.{" "}
-            <a href="/kvkk">KVKK</a> · <a href="/gizlilik">Gizlilik</a>
-          </p>
-          {geoState && (
-            <p className="quiet" role="status">
-              {geoState}
-            </p>
-          )}
           <div
             className="location-tabs"
             role="tablist"
@@ -1444,7 +1380,7 @@ export default function Home() {
                     if (!event.target.checked) clearSavedRegion();
                   }}
                 />
-                Bu bölgeyi bu cihazda hatırla
+                Bu bölgeyi hatırla
               </label>
             </div>
           ) : (
@@ -1502,9 +1438,11 @@ export default function Home() {
               </div>
             </div>
           )}
-          <button className="forget-location" onClick={forgetLocation}>
-            Kayıtlı konumu sil
-          </button>
+          {locationChosen && (
+            <button className="forget-location" onClick={forgetLocation}>
+              Kayıtlı konumu sil
+            </button>
+          )}
         </DialogContent>
       </Dialog>
       <Sheet
@@ -1528,11 +1466,13 @@ export default function Home() {
               onCopy={() => void copyAddress(selected)}
               onCopyPhone={() => void copyPhone(selected)}
               onShare={() => void share(selected)}
+              onReport={() => setReporting(selected)}
               reportUrl={reportPharmacy(selected)}
             />
           )}
         </SheetContent>
       </Sheet>
+      <ReportDialog place={reporting} onClose={() => setReporting(null)} />
       <Sheet open={filterOpen} onOpenChange={setFilterOpen}>
         <SheetContent
           side="bottom"
@@ -1540,10 +1480,10 @@ export default function Home() {
           {...filterFocus}
         >
           <SheetTitle>Eczane filtreleri</SheetTitle>
-          <SheetDescription>
+          <SheetDescription className="sr-only">
             Arama mesafesini ve telefon bilgisini seç.
           </SheetDescription>
-          <div>{controls}</div>
+          <div>{renderControls(true)}</div>
           <button className="primary" onClick={() => setFilterOpen(false)}>
             {loading ? "Listeye dön" : `${results.length} eczaneyi göster`}
           </button>

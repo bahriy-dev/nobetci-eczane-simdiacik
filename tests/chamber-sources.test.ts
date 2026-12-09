@@ -14,12 +14,15 @@ test('Giresun API rows: only the running days, each with its own hours',()=>{
   assert.equal(place.name,'SARAY ECZANESİ');assert.equal(place.closes,'2026-11-04T05:00:00.000Z');assert.match(place.address,/· Merkez$/);
 });
 
-test('Şanlıurfa rosters: a bad coordinate drops only the point, and a place note leaves the name',()=>{
+test('Şanlıurfa rosters: a bad coordinate keeps the record unmapped, and a place note leaves the name',()=>{
   const roster=(dutyDate:string,name:string,latitude:unknown,longitude:unknown)=>({dutyDate,regionName:'BOZOVA',dutyList:[{eczane:{name,phone:'0414 711 68 17',location:'YEŞİLOVA MAHALLESİ BARAJ CADDESİ 73/2',district:'BOZOVA',latitude,longitude}}]});
   const body=JSON.stringify({content:[roster('2026-11-04T08:30:00','KARA ECZANESİ(baraj yolu)','37.361230','38.52'),roster('2026-11-04T08:30:00','BOZUK ECZANESİ','37.36','38,5x'),roster('2026-11-03T08:30:00','DÜN ECZANESİ','37.35','38.51')]});
   const places=parseChamberPage(body,params('Şanlıurfa',37.16,38.8),early,['Bozova']).places;
-  // 08:45: both days are read, yesterday's roster ended at 08:30, today's has begun; the unlocated record is skipped.
-  assert.deepEqual(places.map(p=>p.name),['KARA ECZANESİ']);
+  // 08:45: both days are read, yesterday's roster ended at 08:30, today's has begun; the unlocated record stays in the list without coordinates.
+  assert.deepEqual(places.map(p=>p.name),['KARA ECZANESİ','BOZUK ECZANESİ']);
+  assert.equal(places[0].coordinatesVerified,true);
+  assert.equal(places[1].coordinatesVerified,false);
+  assert.equal(places[1].lat,undefined);
   assert.match(places[0].address,/baraj yolu/);assert.equal(places[0].closes,'2026-11-05T05:30:00.000Z');
 });
 
@@ -88,17 +91,17 @@ test('a ">" inside a quoted link attribute does not leak text that looks like a 
 });
 
 test('a side box repeating names without points is neither shown twice nor reported as unverifiable',()=>{
-  const html=`<h3>Bugün Nöbetçi Eczaneler</h3><ul><li>ZORLU ECZANESİ</li><li>(KIRKLARELİ)</li></ul>
+  const html=`<h3>Bugün Nöbetçi Eczaneler 03-11-2026</h3><ul><li>ZORLU ECZANESİ</li><li>(KIRKLARELİ)</li></ul>
 <h4>ZORLU ECZANESİ</h4><p>KARAKAS MAH. CUMHURİYET CAD. NO:154</p><a href="tel:02882122768">0288</a><a href="https://maps.google.com/?q=41.729474,27.220715">Harita</a>`;
   const result=parseChamberPage(html,params('Kırklareli',41.73,27.22),evening,['Merkez']);
   assert.deepEqual(result.places.map(p=>p.name),['ZORLU ECZANESİ']);assert.equal(result.warnings,undefined);
 });
 
-test('a Kilis row carrying Gaziantep coordinates is not shown there; an address estimate replaces the point',async()=>{
+test('a Kilis row carrying Gaziantep coordinates is not mapped there; it stays listed unmapped until geocoded',async()=>{
   const {parseGaziantepChamber}=await import('../lib/providers/gaziantep-chamber');
   const feed={tarih:['2026-11-03'],unvan:['DERMAN ECZANESİ'],enlem:['37.06675'],boylam:['37.38321'],telefon:['0348 813 10 10'],adres:['Aşıt Mah. Cumhuriyet Cad. No:5'],ilce:['KİLİS MERKEZ'],il:['KİLİS'],id:['9']};
   const plain=parseGaziantepChamber(feed,params('Kilis',36.72,37.12),evening);
-  assert.equal(plain.places.length,0);assert.ok(plain.warnings?.some(w=>/konumu kaynakta hatalı/.test(w)));
+  assert.equal(plain.places.length,1);assert.equal(plain.places[0].coordinatesVerified,false);assert.equal(plain.places[0].lat,undefined);assert.ok(plain.warnings?.some(w=>/konumu kaynakta hatalı/.test(w)));
   const [place]=parseGaziantepChamber(feed,params('Kilis',36.72,37.12),evening,new Map([[0,{lat:36.7165,lng:37.115,precision:'neighbourhood' as const}]])).places;
-  assert.equal(place.lat,36.7165);assert.equal(place.locationEstimate,'neighbourhood');
+  assert.equal(place.lat,36.7165);assert.equal(place.locationEstimate,'neighbourhood');assert.equal(place.coordinatesVerified,true);
 });

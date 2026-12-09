@@ -12,9 +12,11 @@ import { siteOrigin, ogImage } from "@/lib/site-config";
 import { CityGuideSearch } from "@/components/city-guide-search";
 import { SiteFooter } from "@/components/site-footer";
 import { notFound } from "next/navigation";
-import { listRegions, type ProvinceDTO } from "@/lib/regions";
-import { normalized, type PlacesResult } from "@/lib/places";
-import { pharmacyProvider } from "@/lib/providers/pharmacies";
+import { todaysDuty, turkeyDateLabel } from "@/lib/city-duty";
+import { districtsOf, addressInDistrict } from "@/lib/district-guides";
+import { hasVerifiedCoordinates } from "@/lib/places";
+import { officialListFor } from "@/lib/official-lists";
+import { OfficialDistrictList } from "@/components/official-district-list";
 import {
   pharmacyDisplayAddress,
   pharmacyDisplayName,
@@ -32,28 +34,6 @@ export function generateStaticParams() {
   return [] as { city: string }[];
 }
 
-/** Today's official duty list for the province, or null when no source answers (the page still renders). */
-async function todaysDuty(name: string): Promise<PlacesResult | null> {
-  try {
-    const provinces = (await listRegions()).regions as ProvinceDTO[];
-    const province = provinces.find(
-      (row) => normalized(row.name) === normalized(name),
-    );
-    if (!province) return null;
-    return await pharmacyProvider.search({
-      city: province.name,
-      lat: province.lat,
-      lng: province.lng,
-      radius: 2000,
-      category: "Eczane",
-      query: "",
-      demo: false,
-    });
-  } catch {
-    return null;
-  }
-}
-
 export async function generateMetadata({
   params,
 }: {
@@ -62,8 +42,13 @@ export async function generateMetadata({
   const { city: slug } = await params;
   const city = getCityGuide(slug);
   if (!city) return {};
-  const title = `${city.name} Nöbetçi Eczaneler — Bugün Açık Eczaneler | Şimdi Açık`;
-  const description = `${city.name} bugün ve bu gece nöbetçi eczaneler: adres, telefon ve harita. Liste resmî nöbet kaynaklarından alınır; gitmeden önce telefonla teyit et.`;
+  // Searches are for "today": the date and the count in the snippet tell the reader this list is current.
+  const date = turkeyDateLabel();
+  const count = (await todaysDuty(city.name))?.places.length ?? 0;
+  const title = `${city.name} Nöbetçi Eczane Listesi — Bugün ${date}, En Yakın Açık Eczaneler | Şimdi Açık`;
+  const description = count
+    ? `${date} ${city.name} nöbetçi eczaneler: bugün ${count} eczane nöbette. İlçe ilçe en yakın açık eczanenin adresi, telefonu ve yol tarifi; resmî nöbet kaynaklarından.`
+    : `${city.name} bugün ve bu gece nöbetçi eczaneler: adres, telefon ve harita. Güncel nöbet kaynaklarını kontrol edin; gitmeden önce telefonla teyit edin.`;
   const canonical = `/nobetci-eczane/${city.slug}`;
   return {
     title: { absolute: title },
@@ -91,8 +76,20 @@ export default async function CityGuidePage({
   if (!city) notFound();
   const duty = await todaysDuty(city.name);
   const dutyPlaces = duty?.places.slice(0, 150) ?? [];
+  const officialList = officialListFor(city.name);
 
+  const hasList = dutyPlaces.length > 0;
+  const officialEmpty = duty?.coverageStatus === "official-empty";
+  const unavailable = !duty || duty.coverageStatus === "unsupported";
   const canonical = siteOrigin + `/nobetci-eczane/${city.slug}`;
+  const breadcrumbs = {
+    '@context': 'https://schema.org', '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Ana sayfa', item: siteOrigin },
+      { '@type': 'ListItem', position: 2, name: 'Nöbetçi eczane rehberi', item: siteOrigin + '/nobetci-eczane-rehberi' },
+      { '@type': 'ListItem', position: 3, name: city.name, item: canonical },
+    ],
+  };
   const schema = {
     "@context": "https://schema.org",
     "@type": "WebPage",
@@ -120,11 +117,15 @@ export default async function CityGuidePage({
                 name: pharmacyDisplayName(place.name),
                 address: pharmacyDisplayAddress(place.address),
                 ...(place.phone ? { telephone: place.phone } : {}),
-                geo: {
-                  "@type": "GeoCoordinates",
-                  latitude: place.lat,
-                  longitude: place.lng,
-                },
+                ...(hasVerifiedCoordinates(place)
+                  ? {
+                      geo: {
+                        "@type": "GeoCoordinates",
+                        latitude: place.lat,
+                        longitude: place.lng,
+                      },
+                    }
+                  : {}),
               },
             })),
           },
@@ -133,6 +134,7 @@ export default async function CityGuidePage({
   };
 
   const otherCities = cityGuides.filter((item) => item.slug !== city.slug);
+  const districts = districtsOf(city.slug).map((d) => ({ ...d, count: (duty?.places ?? []).filter((p) => addressInDistrict(p.address, d.name)).length }));
 
   const cityFaqs = [
     {
@@ -149,9 +151,9 @@ export default async function CityGuidePage({
     },
     {
       q: "Yola çıkmadan önce eczaneyi telefonla aramak neden önerilir?",
-      a: city.live
+      a: hasList
         ? `Liste resmî nöbet kaynaklarından otomatik alınsa da nöbet yerini ve ihtiyaç duyduğunuz ilacın stokta olduğunu doğrulamak için gitmeden önce telefonla aramanız tavsiye edilir.`
-        : `${city.source.name} nöbet listesini yalnızca kendi sayfasında yayımlıyor. Listeyi oradan açın ve gitmeden önce eczaneyi telefonla arayarak doğrulayın.`,
+        : `Güncel listeyi ${city.source.name} sayfasından açın ve gitmeden önce eczaneyi telefonla arayarak doğrulayın.`,
     },
   ];
 
@@ -163,6 +165,7 @@ export default async function CityGuidePage({
           __html: JSON.stringify(schema).replace(/</g, "\\u003c"),
         }}
       />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbs).replace(/</g, "\\u003c") }} />
       <header className="header city-guide-header">
         <SiteMark />
         <div className="header-actions">
@@ -195,9 +198,9 @@ export default async function CityGuidePage({
           <h1 className="city-hero-title">{city.name} Nöbetçi Eczaneleri</h1>
 
           <p className="city-hero-description">
-            {city.live
+            {hasList
               ? `${city.name} genelinde bugün ve bu gece nöbetçi olan eczaneleri harita üzerinde bulun, telefonla arayarak teyit edin ve yol tarifi alın.`
-              : `${city.name} için resmî nöbet listesi yalnızca kaynağın kendi sayfasında yayımlanıyor. Aşağıdaki bağlantıdan güncel listeyi açabilirsiniz.`}
+              : `${city.name} için güncel liste bu sayfada şu an gösterilemiyor. Resmî kaynak bağlantısından nöbet listesini kontrol edebilirsiniz.`}
           </p>
 
           <div className="city-hero-source-pill">
@@ -222,10 +225,18 @@ export default async function CityGuidePage({
           {dutyPlaces.length ? (
             <>
               <p className="city-duty-meta">
-                {dutyPlaces.length} eczane · Kaynak: {duty!.source} · Son
-                kontrol {pharmacyTimestamp(duty!.fetchedAt)}. Gitmeden önce
-                telefonla teyit et.
+                {dutyPlaces.length} eczane · Kaynak:{" "}
+                {duty!.sourceKind === "third-party-api"
+                  ? `${duty!.source} (üçüncü taraf sağlayıcı)`
+                  : duty!.sourceKind === "licensed-api"
+                    ? `${duty!.source} (lisanslı sağlayıcı)`
+                    : `${duty!.source} (resmî kaynak)`}{" "}
+                · Son kontrol {pharmacyTimestamp(duty!.fetchedAt)}
+                {duty!.sourceUpdatedAt ? ` · Kaynak güncellemesi ${pharmacyTimestamp(duty!.sourceUpdatedAt)}` : ""}.
+                Gitmeden önce telefonla teyit et.
               </p>
+              {duty!.places.length > dutyPlaces.length && <p className="city-duty-meta">Bu sayfada {duty!.places.length} kaydın ilk {dutyPlaces.length} tanesi gösteriliyor. İlçe ve konumla aramak için aşağıdaki arama bölümünü kullanın.</p>}
+              {duty!.warnings?.length ? <aside className="city-duty-warnings" aria-label="Veri kapsamı"><ul>{duty!.warnings.map(warning => <li key={warning}>{warning}</li>)}</ul></aside> : null}
               <ol className="city-duty-list">
                 {dutyPlaces.map((place) => (
                   <li key={place.id}>
@@ -239,12 +250,16 @@ export default async function CityGuidePage({
                       )}
                       <a
                         href={pharmacyDirections(place)}
+                        data-dc-event="directions_clicked"
                         target="_blank"
                         rel="noreferrer"
                       >
                         Yol tarifi
                       </a>
                     </span>
+                    {!hasVerifiedCoordinates(place) && (
+                      <small>Harita konumu doğrulanamadı; telefon ve adres ile teyit et.</small>
+                    )}
                     {place.closes && (
                       <small>
                         Nöbet bitişi: {pharmacyTimestamp(place.closes)}
@@ -254,20 +269,33 @@ export default async function CityGuidePage({
                 ))}
               </ol>
             </>
-          ) : (
+          ) : officialEmpty ? (
             <p className="city-duty-meta">
-              Bugünün listesi şu an alınamadı. Güncel liste için{" "}
+              Resmî kaynak ({city.source.name}) şu an bu il için aktif nöbetçi eczane kaydı bildirmiyor.
+              {" "}
               <a href={city.source.url} target="_blank" rel="noreferrer">
                 {city.source.name}
               </a>{" "}
-              sayfasını aç.
+              sayfasını kontrol edebilirsiniz.
             </p>
+          ) : (
+            <>
+              <p className="city-duty-meta">
+                Bugünün listesi şu an otomatik kaynaklardan alınamadı. Güncel liste için{" "}
+                <a href={city.source.url} target="_blank" rel="noreferrer">
+                  {city.source.name}
+                </a>{" "}
+                sayfasını aç.
+              </p>
+              {officialList && <OfficialDistrictList list={officialList} label={city.name} />}
+            </>
           )}
         </section>
 
-        {/* Search & Location Card (only where the site has the live list) */}
-        {city.live && <CityGuideSearch city={city.name} />}
+        {/* Search & Location Card (only when automated live data is actually available) */}
+        {(hasList || (city.live && !unavailable)) && <CityGuideSearch city={city.name} />}
 
+        <p className="city-duty-meta"><Link href="/veri-kaynaklari">Veri kaynakları, güncellik ve doğrulama yöntemi</Link></p>
         {/* FAQ Section */}
         <section className="city-faq-section" aria-labelledby="city-faq-title">
           <h2 id="city-faq-title">
@@ -282,6 +310,21 @@ export default async function CityGuidePage({
             ))}
           </div>
         </section>
+
+        {/* Districts: every district guide of the province, with today's count where the list names it */}
+        {districts.length > 0 && (
+          <nav className="city-guide-related" aria-label={`${city.name} ilçeleri`}>
+            <h2>{city.name} İlçelerine Göre Nöbetçi Eczaneler</h2>
+            <div className="city-related-grid">
+              {districts.map((d) => (
+                <Link href={`/nobetci-eczane/${city.slug}/${d.slug}`} key={d.slug} className="city-related-card">
+                  <span>{d.name}{d.count ? ` · ${d.count} eczane` : ""}</span>
+                  <ChevronRight size={16} />
+                </Link>
+              ))}
+            </div>
+          </nav>
+        )}
 
         {/* Related Cities Navigation */}
         <nav
@@ -304,7 +347,7 @@ export default async function CityGuidePage({
         </nav>
       </main>
 
-      <SiteFooter sourceUrl={city.source.url} />
+      <SiteFooter />
     </>
   );
 }

@@ -1,27 +1,41 @@
-"use client";
 import Link from "next/link";
-import { ArrowUpRight } from "lucide-react";
-import { useRouter } from "next/navigation";
-import { legalLinks } from "@/lib/legal-content";
-import { SiteMark } from "@/components/site-mark";
-type Props = { sourceUrl?: string; onDiscover?: () => void; onMap?: () => void; onLocation?: () => void; onHelp?: () => void };
-export function SiteFooter({sourceUrl = "https://teb.org.tr/odalar", onDiscover, onMap, onLocation, onHelp}: Props) {
- const router = useRouter();
- return <footer className="site-footer">
-  <div className="signal-footer-top">
-   <div><SiteMark /><p>İhtiyacın olduğunda, yakınındaki eczaneye. Gitmeden önce ara.</p></div>
-   <nav className="signal-footer-nav" aria-label="Eczane ve yardım">
-    <button type="button" onClick={() => onDiscover ? onDiscover() : router.push("/#eczaneler")}>Eczane bul</button>
-    <button type="button" onClick={() => onMap ? onMap() : router.push("/?view=map")}>Harita</button>
-    <button type="button" onClick={() => onLocation ? onLocation() : router.push("/?selectLocation=1")}>Şehir seç</button>
-    <button type="button" onClick={() => onHelp ? onHelp() : router.push("/nobetci-eczane-rehberi")}>Nasıl çalışır?</button>
-    <a href={sourceUrl} target="_blank" rel="noreferrer">Resmî kaynak <ArrowUpRight size={13}/></a>
-   </nav>
-  </div>
-  <div className="signal-footer-bottom">
-   <span>Gitmeden önce telefonla teyit et. Acil durumlarda 112.</span>
-   <nav aria-label="Yasal bilgiler">{legalLinks.map(link => <Link key={link.href} href={link.href}>{link.label}</Link>)}</nav>
-   <a href="mailto:info@simdiacik.com">info@simdiacik.com</a>
-  </div>
- </footer>;
+import { Phone } from "lucide-react";
+
+const mainLinks = [
+  { href: "/nobetci-eczane-rehberi", label: "Nasıl çalışır?" },
+  { href: "/veri-kaynaklari", label: "Veri kaynakları" },
+  { href: "/status", label: "Sistem durumu" },
+  { href: "/iletisim", label: "İletişim" },
+];
+const legalShort = [
+  { href: "/kvkk", label: "KVKK" },
+  { href: "/gizlilik", label: "Gizlilik" },
+  { href: "/cerez-politikasi", label: "Çerezler" },
+  { href: "/kullanim-kosullari", label: "Koşullar" },
+];
+
+export function SiteFooter() {
+  return (
+    <footer className="simple-footer">
+      <p className="simple-footer-note">
+        <Phone size={12} aria-hidden="true" /> Gitmeden önce ara · Acil durumda{" "}
+        <a href="tel:112">112</a>
+      </p>
+      <nav className="simple-footer-main" aria-label="Site bağlantıları">
+        {mainLinks.map((link) => (
+          <Link key={link.href} href={link.href}>
+            {link.label}
+          </Link>
+        ))}
+      </nav>
+      <nav className="simple-footer-legal" aria-label="Yasal bilgiler">
+        {legalShort.map((link) => (
+          <Link key={link.href} href={link.href}>
+            {link.label}
+          </Link>
+        ))}
+        <span>© Şimdi Açık</span>
+      </nav>
+    </footer>
+  );
 }

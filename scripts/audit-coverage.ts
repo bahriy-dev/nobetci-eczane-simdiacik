@@ -5,7 +5,7 @@
  */
 import {listRegions,type ProvinceDTO} from '../lib/regions';
 import {pharmacyProvider} from '../lib/providers/pharmacies';
-import {distanceKm,normalized,type Place} from '../lib/places';
+import {distanceKm,hasVerifiedCoordinates,normalized,type Place} from '../lib/places';
 
 type Row={province:string;status:'ok'|'warning'|'error'|'official-link';total:number;districts:number;covered:number;empty:string[];problems:string[]};
 const onlyProvinces=process.argv.slice(2).map(name=>normalized(name));
@@ -23,7 +23,7 @@ async function auditProvince(province:ProvinceDTO):Promise<Row>{
     if(ids.has(p.id))problems.push(`kopya kayıt: ${p.name}`);
     ids.add(p.id);
     // Province centres sit inside their province; ~170 km covers the largest (Konya).
-    if(distanceKm(province.lat,province.lng,p.lat,p.lng)>170)problems.push(`il dışında konum: ${p.name} (${p.lat}, ${p.lng})`);
+    if(hasVerifiedCoordinates(p) && distanceKm(province.lat,province.lng,p.lat,p.lng)>170)problems.push(`il dışında konum: ${p.name} (${p.lat}, ${p.lng})`);
     if(!p.verifiedUntil||Date.parse(p.verifiedUntil)<=now)problems.push(`doğrulaması geçmiş: ${p.name}`);
     if(p.phone&&!/^(0[2-5]\d{9}|\+90[2-5]\d{9})$/.test(p.phone))problems.push(`telefon biçimi: ${p.name} ${p.phone}`);
   }

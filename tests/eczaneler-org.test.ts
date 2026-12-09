@@ -22,11 +22,14 @@ test('overnight records are shown after midnight and carry phone, source and off
   assert.equal(Date.parse(place.verifiedUntil!),Date.parse('2026-11-01T22:05:00Z'));
 });
 
-test('stale, foreign and malformed rows fail closed',()=>{
+test('stale, foreign and invalid-coordinate rows behave safely without silent coordinate loss',()=>{
   const afternoon=new Date('2026-11-02T12:00:00Z');
   assert.throws(()=>parseEczanelerPharmacies([row()],params,afternoon),/güncel değil/);
   const mixed=parseEczanelerPharmacies([row({sentry_date:'2026-11-02'}),row({id:2,city:'Ankara',sentry_date:'2026-11-02'}),row({id:3,sentry_date:'2026-11-02',coordinates:{lat:29,lng:40}})],params,afternoon);
-  assert.equal(mixed.places.length,1);assert.equal(mixed.partial,true);
+  assert.equal(mixed.places.length,2);assert.equal(mixed.partial,true);
+  assert.equal(mixed.places[0].coordinatesVerified,true);
+  assert.equal(mixed.places[1].coordinatesVerified,false);
+  assert.equal(mixed.places[1].lat,undefined);
   assert.equal(parseEczanelerPharmacies([row({sentry_date:'2026-11-02',coordinates:{lat:41.2,lng:29.6}})],params,afternoon).places.length,0);
 });
 

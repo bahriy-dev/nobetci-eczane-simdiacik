@@ -43,13 +43,20 @@ test('Ankara verification expires at the confirmed shift boundary', () => {
   assert.equal(result.places[0].verifiedUntil, '2026-10-07T05:30:00.000Z');
 });
 
-test('Ankara filters by radius and rejects unsafe coordinates without borrowing the next card', () => {
+test('Ankara filters by radius and keeps invalid-coordinate cards unmapped without borrowing the next card', () => {
   assert.equal(parseAnkaraPharmacies(payload(card('UZAK', '40.5', '33.1')), params, new Date('2026-10-06T17:00:00Z')).places.length, 0);
   const result = parseAnkaraPharmacies(payload(card('YANLIŞ', '32.85', '39.92') + card('GEÇERLİ')), params, new Date('2026-10-06T17:00:00Z'));
-  assert.deepEqual(result.places.map(place => place.name), ['GEÇERLİ']);
+  assert.deepEqual(result.places.map(place => place.name), ['GEÇERLİ', 'YANLIŞ']);
+  assert.equal(result.places[0].coordinatesVerified, true);
+  assert.equal(result.places[1].coordinatesVerified, false);
+  assert.equal(result.places[1].lat, undefined);
+  assert.equal(result.places[1].distance, undefined);
   assert.equal(result.partial, true);
   assert.match(result.warnings![0], /1 Ankara nöbet kaydı/);
-  assert.throws(() => parseAnkaraPharmacies(payload(card('YANLIŞ', '32.85', '39.92')), params, new Date('2026-10-06T17:00:00Z')), /konumları doğrulanamadı/);
+  const onlyBad = parseAnkaraPharmacies(payload(card('YANLIŞ', '32.85', '39.92')), params, new Date('2026-10-06T17:00:00Z'));
+  assert.equal(onlyBad.places.length, 1);
+  assert.equal(onlyBad.places[0].coordinatesVerified, false);
+  assert.equal(onlyBad.places[0].lat, undefined);
   assert.throws(() => parseAnkaraPharmacies(payload(card().replace(/<\/div>$/, '')), params, new Date('2026-10-06T17:00:00Z')), /kart biçimi/);
 });
 
