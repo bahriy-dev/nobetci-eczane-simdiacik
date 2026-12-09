@@ -4,6 +4,19 @@
 
 `npm run monitor:sources`, desteklenen dokuz ilin sabit il merkezi koordinatlarında küçük bir alanı sorgular. Kullanıcı konumu kullanılmaz. Kontrol HTTP durumu, yanıt tarihi, kayıtların gelecekteki geçerlilik süresi ve gecikmeyi raporlar. Geçerli boş yanıt hata değildir. `.github/workflows/source-monitor.yml` görevi altı saatte bir ve manuel tetikleme ile çalışır. Başarısız bir kaynak kontrolü, kaydın doğru veya yanlış olduğunu fiziksel olarak kanıtlamaz.
 
+## Arka plan ön-çekim (zamanlanmış görev)
+
+Üretim sunucusu açılırken `instrumentation.ts` zamanlayıcıyı başlatır (`lib/prefetch.ts`). Varsayılan plan: her gece **00:35** (Europe/Istanbul), ardından 3 saatte bir (00:35, 03:35, … 21:35); ayrıca her deploy'dan 90 sn sonra bir kez. Her çalışmada 81 il normal sağlayıcı zinciriyle bir kez sorgulanır; EczaneAPI günlük disk önbelleği, oda sayfası/geocode önbellekleri ve `/status` bütünlük durumu dolar. 00:00 yerine 00:35 seçildi: EczaneAPI yeni günü 00:00'da yayımlar, önbellek 00:30'da devreder.
+
+- Ayarlar: `PREFETCH_START` (SS:DD), `PREFETCH_INTERVAL_HOURS` (1–24), `PREFETCH_DISABLED=1`.
+- Durum: `GET /api/health?detail=1` → `prefetch` alanı (sonraki çalışma, son çalışma özeti).
+- Elle tetikleme: `POST /api/cron/prefetch` + `Authorization: Bearer <PREFETCH_TOKEN veya REPORTS_ADMIN_TOKEN>`; anahtar tanımlı değilse uç 404 döner.
+- Sunucuyu 403/429 ile reddeden oda sayfaları duraklatılmış kalır; ön-çekim bu reddi aşmaya çalışmaz. Bu iller `ECZANEAPI_PROVINCES=*` ile EczaneAPI yedeğine düşer.
+
+## Kalıcı disk
+
+Railway'de `/app/.cache` bir volume'dür: EczaneAPI günlük önbelleği (`.cache/eczaneapi`) ve hata bildirimleri (`.cache/reports/reports.jsonl`) deploy ve yeniden başlatmalarda korunur.
+
 ## Bozuk veri sağlayıcısı
 
 Kaynağa erişilemiyorsa, veri şeması/tarih doğrulanamıyorsa veya nöbet geçerliliği biterse kayıtlar açıkmış gibi korunmaz. Kullanıcı tekrar deneyebilir veya doğru ilin resmî eczacı odası bağlantısını açabilir. TLS denetimini kapatmak, captcha atlatmak, geçmiş günü bugünün verisi gibi sunmak ve sahte kayıt üretmek çözüm değildir.

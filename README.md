@@ -61,7 +61,12 @@ npm run audit:coverage
   - `GET /api/regions` — TurkiyeAPI v2 + yerel statik 81 il/ilçe yedeği.
   - `POST/GET /api/reports` — 7 kategorili eczane hata bildirimi ve takip kodu.
   - `GET /api/status` & `/status` — 81 il canlı kapsam, API başarı oranı, güncellik ve veri bütünlüğü panosu.
-  - `GET /api/health` — Hafif sağlık kontrolü (`?detail=1` ile DevControl/izleme özeti).
+  - `GET /api/health` — Hafif sağlık kontrolü (`?detail=1` ile DevControl/izleme özeti ve ön-çekim durumu).
+  - `GET/POST /api/cron/prefetch` — Arka plan ön-çekim durumu / elle tetikleme (anahtarlı).
+
+## Zamanlanmış ön-çekim
+
+Üretimde her gece 00:35'te (Türkiye saati) ve sonra 3 saatte bir 81 ilin nöbet listesi arka planda bir kez çekilip önbelleğe alınır (`lib/prefetch.ts`, `instrumentation.ts`). Ayrıntılar ve ayarlar: `docs/OPERATIONS.md`.
 
 ## Railway dağıtımı
 
