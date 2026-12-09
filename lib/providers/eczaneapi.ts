@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { readJsonResponse, requestSource, SourceFailure } from "../source-request";
 import {
@@ -350,6 +350,18 @@ async function provinceRows(slug: string, key: string) {
   return request;
 }
 
+const staleRetryMs = 60 * 60_000;
+
+/**
+ * The provider sometimes publishes a province late. A stored answer without today's list must not be
+ * kept for the whole day: drop it (memory and disk) and ask again at most once an hour.
+ */
+async function dropUnusableRows(slug: string) {
+  cache.delete(slug);
+  failedUntil.set(slug, Date.now() + staleRetryMs);
+  await unlink(cacheFile(slug)).catch(() => undefined);
+}
+
 export async function searchEczaneApi(params: SearchParams): Promise<PlacesResult> {
   const key = eczaneApiKey();
   if (!key) throw new Error("ECZANEAPI_KEY tanımlı değil.");
@@ -359,7 +371,13 @@ export async function searchEczaneApi(params: SearchParams): Promise<PlacesResul
   const raw = await provinceRows(slug, key);
 
   // Run fast cached/bounded geocoding for rows missing coordinates (or invalid coords) without blocking.
-  const initial = parseEczaneApi(raw, { ...params, radius: 2000 }, new Date());
+  let initial: PlacesResult;
+  try {
+    initial = parseEczaneApi(raw, { ...params, radius: 2000 }, new Date());
+  } catch (error) {
+    await dropUnusableRows(slug);
+    throw error;
+  }
   const estimates = new Map<string, EstimatedPoint>();
   const unlocated = initial.places.filter((p) => p.coordinatesVerified === false && !p.address.includes("adres paylaşılmamış"));
   if (unlocated.length && resolved) {
