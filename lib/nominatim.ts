@@ -1,3 +1,5 @@
+import { sharedState } from "./shared-state";
+
 /**
  * One queue for every OpenStreetMap Nominatim call in this server: its usage policy allows at most
  * one request per second from an identified client, and results must be cached by the caller.
@@ -5,28 +7,32 @@
  * hold up another visitor's search. A single interactive lookup (/api/location) goes before both.
  */
 const spacingMs = 1100;
-let last = 0;
 type Waiting = { urgentUntil: number; first: boolean; release: () => void };
-const waiting: Waiting[] = [];
-let pumping: ReturnType<typeof setTimeout> | undefined;
+// One queue per process, shared by the prefetch and the route bundles (see lib/shared-state.ts).
+const queue = sharedState("nominatim.queue", () => ({
+  last: 0,
+  waiting: [] as Waiting[],
+  pumping: undefined as ReturnType<typeof setTimeout> | undefined,
+}));
+const waiting = queue.waiting;
 
 /** How long /api/location waits for its turn before answering "busy" (the picker gives up at 15 s). */
 export const interactiveWaitMs = 4_000;
 
 /** Claims the slot only if it is free now. */
 export function claimNominatimSlot() {
-  const elapsed = Date.now() - last;
+  const elapsed = Date.now() - queue.last;
   if (elapsed >= 0 && elapsed < spacingMs) return false;
-  last = Date.now();
+  queue.last = Date.now();
   return true;
 }
 
 function pump() {
-  pumping = undefined;
+  queue.pumping = undefined;
   if (!waiting.length) return;
-  const wait = last + spacingMs - Date.now();
+  const wait = queue.last + spacingMs - Date.now();
   if (wait > 0 && wait <= spacingMs) {
-    pumping = setTimeout(pump, wait);
+    queue.pumping = setTimeout(pump, wait);
     return;
   }
   const now = Date.now();
@@ -36,9 +42,9 @@ function pump() {
       ? firstIndex
       : Math.max(0, waiting.findIndex((item) => item.urgentUntil > now));
   const [next] = waiting.splice(index, 1);
-  last = now;
+  queue.last = now;
   next.release();
-  if (waiting.length) pumping = setTimeout(pump, spacingMs);
+  if (waiting.length) queue.pumping = setTimeout(pump, spacingMs);
 }
 
 /**
@@ -67,7 +73,7 @@ export function waitNominatimSlot(
     };
     signal?.addEventListener("abort", leave, { once: true });
     waiting.push(item);
-    if (!pumping) pump();
+    if (!queue.pumping) pump();
   });
 }
 

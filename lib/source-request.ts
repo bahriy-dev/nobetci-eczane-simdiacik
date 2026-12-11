@@ -1,3 +1,4 @@
+import { sharedState } from "./shared-state";
 import { logEvent, recordProviderCall, setProviderCircuitState } from "./logger";
 
 export type SourceFailureKind =
@@ -43,7 +44,8 @@ type CircuitEntry = {
   lastStatus?: number;
 };
 
-const circuits = new Map<string, CircuitEntry>();
+// Shared by the prefetch and the route bundles, so a source that is down is down for both.
+const circuits = sharedState("source.circuits", () => new Map<string, CircuitEntry>());
 
 export type RequestOptions = {
   provider?: string;
@@ -102,7 +104,7 @@ export function resetCircuitsForTests(): void {
   circuits.clear();
 }
 
-const inFlightGets = new Map<string, Promise<unknown>>();
+const inFlightGets = sharedState("source.inFlightGets", () => new Map<string, Promise<unknown>>());
 
 /** Coalesces identical concurrent async work by key to prevent thundering herds. */
 export function dedupeRequest<T>(key: string, fn: () => Promise<T>): Promise<T> {

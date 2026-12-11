@@ -16,6 +16,7 @@ import { z } from "zod";
 import { ORDU_DISTRICT_LISTS } from "../official-lists";
 import { resolveProvince, validateCoordinateForProvince } from "../province-bounds";
 import { logEvent, recordProviderCall } from "../logger";
+import { sharedState } from "../shared-state";
 
 type PageRequest = { url: string; form?: Record<string, string> };
 type PageOptions = {
@@ -910,9 +911,10 @@ export function refusalDetail(headers: Headers, body: string): string {
 }
 const cacheMs = 10 * 60_000,
   answerWithinMs = 11_000;
-const pageCache = new Map<string, { html: string; expires: number; fetched: number }>();
-const paused = new Map<string, number>();
-const loading = new Map<string, Promise<string>>();
+// Shared across the prefetch and the route bundles, so one refusal pauses a site for both.
+const pageCache = sharedState("chamber.pageCache", () => new Map<string, { html: string; expires: number; fetched: number }>());
+const paused = sharedState("chamber.paused", () => new Map<string, number>());
+const loading = sharedState("chamber.loading", () => new Map<string, Promise<string>>());
 
 async function fetchPage(url: string, form?: Record<string, string>, reuse = false) {
   const key = form ? `${url}#${new URLSearchParams(form)}` : url,
@@ -1116,10 +1118,10 @@ export async function searchChamberPage(params: SearchParams): Promise<PlacesRes
   };
 }
 
-let warming = false;
+const warm = sharedState("chamber.warming", () => ({ running: false }));
 async function warmLocatedPages() {
-  if (warming) return;
-  warming = true;
+  if (warm.running) return;
+  warm.running = true;
   try {
     for (const [key, config] of Object.entries(CHAMBER_PAGES)) {
       if (!config.locate) continue;
@@ -1135,7 +1137,7 @@ async function warmLocatedPages() {
       }).catch(() => undefined);
     }
   } finally {
-    warming = false;
+    warm.running = false;
   }
 }
 

@@ -12,6 +12,7 @@ import {
 } from "../places";
 import { getPharmacySource } from "../pharmacy-sources";
 import { logEvent } from "../logger";
+import { sharedState } from "../shared-state";
 import { activeDutyDates, dutyListEnds, parseExplicitShiftRange, turkeyDay, verifiedShiftStatus } from "../duty-day";
 import { resolveProvince, validateCoordinateForProvince } from "../province-bounds";
 import { cachedPharmacyPoint, getCachedPharmacyPointSync, type EstimatedPoint } from "../geocode";
@@ -289,9 +290,10 @@ export function parseEczaneApi(
 const turnover = (time: number) => turkeyDay(time - 30 * 60_000);
 const previousDay = (day: string) => new Date(Date.parse(day + "T12:00:00Z") - 86_400_000).toISOString().slice(0, 10);
 const cacheDir = () => process.env.ECZANEAPI_CACHE_DIR || join(process.cwd(), ".cache", "eczaneapi");
-const cache = new Map<string, { rows: unknown; day: string; rejected?: boolean }>();
-const pending = new Map<string, Promise<unknown>>();
-const failedUntil = new Map<string, number>();
+// Shared across the prefetch and the route bundles (see lib/shared-state.ts).
+const cache = sharedState("eczaneapi.cache", () => new Map<string, { rows: unknown; day: string; rejected?: boolean }>());
+const pending = sharedState("eczaneapi.pending", () => new Map<string, Promise<unknown>>());
+const failedUntil = sharedState("eczaneapi.failedUntil", () => new Map<string, number>());
 const retryAfterFailureMs = 30 * 60_000;
 const cacheFile = (slug: string) => join(cacheDir(), `${slug}.json`);
 
@@ -306,11 +308,16 @@ export const QUOTA_PAUSE_MS = 6 * 60 * 60_000;
 export const REQUEST_GAP_MS = 500;
 const quotaFile = () => join(cacheDir(), "_quota.json");
 type QuotaState = { pausedUntil: number; day: string; used: number };
-let quota: { dir: string; state: QuotaState } | undefined;
+/** The quota counter, the request lane and the last request time are one per process, not per bundle. */
+const runtime = sharedState("eczaneapi.runtime", () => ({
+  quota: undefined as { dir: string; state: QuotaState } | undefined,
+  lane: Promise.resolve() as Promise<unknown>,
+  lastRequestAt: 0,
+}));
 
 async function quotaState(): Promise<QuotaState> {
   const dir = cacheDir();
-  if (quota?.dir === dir) return quota.state;
+  if (runtime.quota?.dir === dir) return runtime.quota.state;
   let state: QuotaState = { pausedUntil: 0, day: "", used: 0 };
   try {
     const stored = JSON.parse(await readFile(quotaFile(), "utf8")) as Partial<QuotaState>;
@@ -322,7 +329,7 @@ async function quotaState(): Promise<QuotaState> {
   } catch {
     /* No saved state yet. */
   }
-  quota = { dir, state };
+  runtime.quota = { dir, state };
   return state;
 }
 
@@ -360,12 +367,10 @@ export async function getEczaneApiQuota() {
   };
 }
 
-let lane: Promise<unknown> = Promise.resolve();
-let lastRequestAt = 0;
 
 /** Sends one request at a time; checks the pause and the daily cap right before each one. */
 function throughLane<T>(send: () => Promise<T>): Promise<T> {
-  const run = lane.then(async () => {
+  const run = runtime.lane.then(async () => {
     const state = await quotaState();
     const now = Date.now();
     if (state.pausedUntil > now) throw skipped(state.pausedUntil - now);
@@ -374,9 +379,9 @@ function throughLane<T>(send: () => Promise<T>): Promise<T> {
     if (state.used >= eczaneApiDailyLimit()) {
       throw skipped(Date.parse(today + "T00:00:00+03:00") + 86_400_000 - now);
     }
-    const wait = lastRequestAt + REQUEST_GAP_MS - now;
+    const wait = runtime.lastRequestAt + REQUEST_GAP_MS - now;
     if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
-    lastRequestAt = Date.now();
+    runtime.lastRequestAt = Date.now();
     state.used++;
     try {
       return await send();
@@ -394,7 +399,7 @@ function throughLane<T>(send: () => Promise<T>): Promise<T> {
       await saveQuota(state);
     }
   });
-  lane = run.catch(() => undefined);
+  runtime.lane = run.catch(() => undefined);
   return run;
 }
 
