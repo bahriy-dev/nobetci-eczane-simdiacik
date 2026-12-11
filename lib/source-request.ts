@@ -10,6 +10,8 @@ export type SourceFailureKind =
   | "circuit-open";
 
 export class SourceFailure extends Error {
+  /** True when this server declined to ask the source (a pause it keeps), so nothing was sent. */
+  skipped = false;
   constructor(
     public kind: SourceFailureKind,
     public status?: number,
@@ -85,7 +87,7 @@ export function httpFailure(response: Response): SourceFailure {
   );
 }
 
-function parseRetryAfterSeconds(header: string | null): number | undefined {
+export function parseRetryAfterSeconds(header: string | null): number | undefined {
   if (!header?.trim()) return undefined;
   const text = header.trim();
   if (/^\d+$/.test(text)) {

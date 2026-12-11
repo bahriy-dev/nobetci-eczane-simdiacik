@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { readJsonResponse, requestSource, SourceFailure } from "../source-request";
 import {
@@ -11,6 +11,7 @@ import {
   type SearchParams,
 } from "../places";
 import { getPharmacySource } from "../pharmacy-sources";
+import { logEvent } from "../logger";
 import { activeDutyDates, dutyListEnds, parseExplicitShiftRange, turkeyDay, verifiedShiftStatus } from "../duty-day";
 import { resolveProvince, validateCoordinateForProvince } from "../province-bounds";
 import { cachedPharmacyPoint, getCachedPharmacyPointSync, type EstimatedPoint } from "../geocode";
@@ -18,8 +19,9 @@ import { cachedPharmacyPoint, getCachedPharmacyPointSync, type EstimatedPoint } 
 /**
  * EczaneAPI (eczaneapi.com), a third-party on-duty pharmacy API with a free plan. Used only where no
  * official source can be read (closed or refusing this server). The key stays on the server
- * (X-API-Key). One request returns yesterday, today and tomorrow for a province, so each province is
- * asked at most once per day: the provider refreshes its data at 00:00, the cache turns over at 00:30.
+ * (X-API-Key). One request returns yesterday, today and tomorrow for a province, so a stored answer
+ * also covers the next day: each province is asked at most once a day, usually every other day. The
+ * provider refreshes its data at 00:00, the cache turns over at 00:30.
  */
 export const ECZANEAPI_URL = "https://eczaneapi.com/api/v1/pharmacies/on-duty";
 export const ECZANEAPI_SOURCE = "EczaneAPI";
@@ -285,17 +287,121 @@ export function parseEczaneApi(
 }
 
 const turnover = (time: number) => turkeyDay(time - 30 * 60_000);
+const previousDay = (day: string) => new Date(Date.parse(day + "T12:00:00Z") - 86_400_000).toISOString().slice(0, 10);
 const cacheDir = () => process.env.ECZANEAPI_CACHE_DIR || join(process.cwd(), ".cache", "eczaneapi");
-const cache = new Map<string, { rows: unknown; day: string }>();
+const cache = new Map<string, { rows: unknown; day: string; rejected?: boolean }>();
 const pending = new Map<string, Promise<unknown>>();
 const failedUntil = new Map<string, number>();
 const retryAfterFailureMs = 30 * 60_000;
 const cacheFile = (slug: string) => join(cacheDir(), `${slug}.json`);
 
-async function readStored(slug: string, day: string) {
+/**
+ * EczaneAPI answers 429 when the plan's monthly request quota is used up (its docs: "Aylık istek
+ * kotası doldu"). That is not a short burst limit: every further request fails the same way. So a
+ * 429 pauses the whole provider (not one province) for at least six hours, and the pause is kept on
+ * disk so a restart or deploy does not spend requests to find out again.
+ */
+export const QUOTA_PAUSE_MS = 6 * 60 * 60_000;
+/** Requests are sent one at a time, this far apart, so a parallel prefetch never bursts. */
+export const REQUEST_GAP_MS = 500;
+const quotaFile = () => join(cacheDir(), "_quota.json");
+type QuotaState = { pausedUntil: number; day: string; used: number };
+let quota: { dir: string; state: QuotaState } | undefined;
+
+async function quotaState(): Promise<QuotaState> {
+  const dir = cacheDir();
+  if (quota?.dir === dir) return quota.state;
+  let state: QuotaState = { pausedUntil: 0, day: "", used: 0 };
+  try {
+    const stored = JSON.parse(await readFile(quotaFile(), "utf8")) as Partial<QuotaState>;
+    state = {
+      pausedUntil: Number.isFinite(stored.pausedUntil) ? Number(stored.pausedUntil) : 0,
+      day: typeof stored.day === "string" ? stored.day : "",
+      used: Number.isInteger(stored.used) ? Number(stored.used) : 0,
+    };
+  } catch {
+    /* No saved state yet. */
+  }
+  quota = { dir, state };
+  return state;
+}
+
+async function saveQuota(state: QuotaState) {
+  const file = quotaFile(),
+    temporary = `${file}.${process.pid}.${Date.now()}.tmp`;
+  try {
+    await mkdir(cacheDir(), { recursive: true, mode: 0o700 });
+    await writeFile(temporary, JSON.stringify(state), { mode: 0o600, flag: "wx" });
+    await rename(temporary, file);
+  } catch {
+    /* Kept in memory either way. */
+  }
+}
+
+/** Optional daily cap (ECZANEAPI_DAILY_LIMIT): the monthly quota divided by 30 keeps a month inside it. */
+export function eczaneApiDailyLimit() {
+  const limit = Number(process.env.ECZANEAPI_DAILY_LIMIT?.trim());
+  return Number.isInteger(limit) && limit > 0 ? limit : Infinity;
+}
+
+/** A refusal decided here, without asking the provider (paused, capped, or this province failed lately). */
+function skipped(retryAfterMs: number) {
+  const failure = new SourceFailure("rate-limited", undefined, Math.max(1, Math.ceil(retryAfterMs / 1000)));
+  failure.skipped = true;
+  return failure;
+}
+
+export async function getEczaneApiQuota() {
+  const state = await quotaState();
+  return {
+    pausedUntil: state.pausedUntil > Date.now() ? new Date(state.pausedUntil).toISOString() : null,
+    usedToday: state.day === turkeyDay(Date.now()) ? state.used : 0,
+    dailyLimit: Number.isFinite(eczaneApiDailyLimit()) ? eczaneApiDailyLimit() : null,
+  };
+}
+
+let lane: Promise<unknown> = Promise.resolve();
+let lastRequestAt = 0;
+
+/** Sends one request at a time; checks the pause and the daily cap right before each one. */
+function throughLane<T>(send: () => Promise<T>): Promise<T> {
+  const run = lane.then(async () => {
+    const state = await quotaState();
+    const now = Date.now();
+    if (state.pausedUntil > now) throw skipped(state.pausedUntil - now);
+    const today = turkeyDay(now);
+    if (state.day !== today) Object.assign(state, { day: today, used: 0 });
+    if (state.used >= eczaneApiDailyLimit()) {
+      throw skipped(Date.parse(today + "T00:00:00+03:00") + 86_400_000 - now);
+    }
+    const wait = lastRequestAt + REQUEST_GAP_MS - now;
+    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+    lastRequestAt = Date.now();
+    state.used++;
+    try {
+      return await send();
+    } catch (error) {
+      if (error instanceof SourceFailure && error.kind === "rate-limited" && error.status === 429) {
+        state.pausedUntil = Date.now() + Math.max(QUOTA_PAUSE_MS, (error.retryAfter ?? 0) * 1000);
+        logEvent("error", "eczaneapi_quota_paused", {
+          provider: ECZANEAPI_SOURCE,
+          status: 429,
+          detail: `paused until ${new Date(state.pausedUntil).toISOString()}`,
+        });
+      }
+      throw error;
+    } finally {
+      await saveQuota(state);
+    }
+  });
+  lane = run.catch(() => undefined);
+  return run;
+}
+
+async function readStoredEntry(slug: string) {
   try {
     const stored = JSON.parse(await readFile(cacheFile(slug), "utf8")) as { rows?: unknown; day?: string };
-    return stored.day === day && stored.rows !== undefined ? stored.rows : undefined;
+    return stored.rows !== undefined && typeof stored.day === "string" ? { rows: stored.rows, day: stored.day } : undefined;
   } catch {
     return undefined;
   }
@@ -313,36 +419,65 @@ async function storeRows(slug: string, day: string, rows: unknown) {
   }
 }
 
+/**
+ * One answer holds yesterday, today and tomorrow. So yesterday's stored answer already has today's
+ * list: it is used first, and a new request is sent only when it lacks today's list (see
+ * dropUnusableRows). That halves what each province costs.
+ */
 async function provinceRows(slug: string, key: string) {
   const day = turnover(Date.now()),
     hit = cache.get(slug);
-  if (hit && hit.day === day) return hit.rows;
+  if (hit && (hit.day === day || hit.day === previousDay(day)) && !hit.rejected) return hit.rows;
   const running = pending.get(slug);
   if (running) return running;
   const request = (async () => {
-    const stored = await readStored(slug, day);
-    if (stored !== undefined) {
-      cache.set(slug, { rows: stored, day });
-      return stored;
+    const stored = await readStoredEntry(slug);
+    if (stored && (stored.day === day || (stored.day === previousDay(day) && !(hit?.day === stored.day && hit?.rejected)))) {
+      cache.set(slug, stored);
+      return stored.rows;
     }
-    if ((failedUntil.get(slug) ?? 0) > Date.now()) throw new SourceFailure("rate-limited");
+    const failed = failedUntil.get(slug) ?? 0;
+    if (failed > Date.now()) throw skipped(failed - Date.now());
     try {
-      const res = await requestSource(
-        `${ECZANEAPI_URL}?${new URLSearchParams({ city: slug })}`,
-        { headers: { Accept: "application/json", "X-API-Key": key } },
-        { provider: ECZANEAPI_SOURCE, province: slug, retries: 1 },
-      );
-      const rows = await readJsonResponse(res);
+      const rows = await throughLane(async () => {
+        const res = await requestSource(
+          `${ECZANEAPI_URL}?${new URLSearchParams({ city: slug })}`,
+          { headers: { Accept: "application/json", "X-API-Key": key } },
+          // The pause above replaces the shared circuit breaker: it knows a 429 means the quota.
+          { provider: ECZANEAPI_SOURCE, province: slug, retries: 1, useCircuitBreaker: false },
+        );
+        return readJsonResponse(res);
+      });
       cache.set(slug, { rows, day });
       await storeRows(slug, day, rows);
       return rows;
     } catch (error) {
-      failedUntil.set(slug, Date.now() + retryAfterFailureMs);
+      if (!(error instanceof SourceFailure && error.skipped)) failedUntil.set(slug, Date.now() + retryAfterFailureMs);
       throw error;
     }
   })().finally(() => pending.delete(slug));
   pending.set(slug, request);
   return request;
+}
+
+/** A province whose answer lacked today's list is asked again at most this often. */
+export const STALE_RETRY_MS = 6 * 60 * 60_000;
+
+/**
+ * The provider sometimes publishes a province late. An answer without today's list must not be kept
+ * for the whole day: a fetched one is dropped (memory and disk) and asked again at most every six
+ * hours; a carried-over one from yesterday is set aside so today's is asked for.
+ */
+async function dropUnusableRows(slug: string) {
+  const day = turnover(Date.now()),
+    hit = cache.get(slug);
+  if (hit && hit.day === previousDay(day)) {
+    cache.set(slug, { ...hit, rejected: true });
+    return;
+  }
+  cache.delete(slug);
+  failedUntil.set(slug, Date.now() + STALE_RETRY_MS);
+  await unlink(cacheFile(slug)).catch(() => undefined);
 }
 
 export async function searchEczaneApi(params: SearchParams): Promise<PlacesResult> {
@@ -354,7 +489,13 @@ export async function searchEczaneApi(params: SearchParams): Promise<PlacesResul
   const raw = await provinceRows(slug, key);
 
   // Run fast cached/bounded geocoding for rows missing coordinates (or invalid coords) without blocking.
-  const initial = parseEczaneApi(raw, { ...params, radius: 2000 }, new Date());
+  let initial: PlacesResult;
+  try {
+    initial = parseEczaneApi(raw, { ...params, radius: 2000 }, new Date());
+  } catch (error) {
+    await dropUnusableRows(slug);
+    throw error;
+  }
   const estimates = new Map<string, EstimatedPoint>();
   const unlocated = initial.places.filter((p) => p.coordinatesVerified === false && !p.address.includes("adres paylaşılmamış"));
   if (unlocated.length && resolved) {

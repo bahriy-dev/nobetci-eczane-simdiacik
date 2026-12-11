@@ -62,7 +62,7 @@ test('closed provinces use EczaneAPI once a day; Ordu falls back to it; other pr
     await pharmacyProvider.search(params('İstanbul',41.02,28.99));
     assert.equal(first.source,'EczaneAPI');assert.equal(first.places.length,1);
     assert.equal(calls.filter(url=>isEczaneApi(url)&&new URL(url).pathname==='/api/v1/pharmacies/on-duty'&&new URL(url).searchParams.get('city')==='istanbul').length,1);
-    assert.deepEqual(readdirSync(process.env.ECZANEAPI_CACHE_DIR),['istanbul.json']);
+    assert.deepEqual(readdirSync(process.env.ECZANEAPI_CACHE_DIR).filter(name=>!name.startsWith('_')),['istanbul.json']);
     assert.equal((await pharmacyProvider.search(params('Ordu',40.99,37.88))).source,'EczaneAPI');
     await pharmacyProvider.search(params('Bursa',40.18,29.06)).catch(()=>undefined);
     assert.ok(!calls.some(url=>isEczaneApi(url)&&new URL(url).searchParams.get('city')==='bursa'));

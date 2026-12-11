@@ -448,7 +448,7 @@ export const pharmacyProvider: PlacesProvider = {
           recordProvinceFailure(cityName, failure, Date.now() - t0);
           throw error;
         }
-        logEvent("warn", "official_failed_using_eczaneapi", {
+        logEvent(error instanceof SourceFailure && error.skipped ? "info" : "warn", "official_failed_using_eczaneapi", {
           province: cityName,
           errorKind: error instanceof SourceFailure ? error.kind : "upstream",
         });
@@ -456,7 +456,18 @@ export const pharmacyProvider: PlacesProvider = {
           const res = await searchEczaneApi(canonicalParams);
           recordProvinceSuccess(cityName, res, Date.now() - t0);
           return res;
-        } catch {
+        } catch (fallbackError) {
+          // A pause this server keeps sends nothing; it is counted but not printed on every page view.
+          const skippedHere = fallbackError instanceof SourceFailure && fallbackError.skipped;
+          logEvent(skippedHere ? "info" : "warn", "eczaneapi_failed", {
+            provider: "EczaneAPI",
+            province: cityName,
+            errorKind: fallbackError instanceof SourceFailure ? fallbackError.kind : "upstream",
+            ...(fallbackError instanceof SourceFailure && fallbackError.status ? { status: fallbackError.status } : {}),
+            ...(fallbackError instanceof Error && !(fallbackError instanceof SourceFailure)
+              ? { detail: fallbackError.message.slice(0, 160) }
+              : {}),
+          });
           const failure = error instanceof SourceFailure ? error.kind : "upstream";
           recordProvinceFailure(cityName, failure, Date.now() - t0);
           throw error;
@@ -477,7 +488,7 @@ export const pharmacyProvider: PlacesProvider = {
             : error instanceof Error
               ? error.message
               : String(error);
-        logEvent("warn", "eczaneapi_failed", {
+        logEvent(error instanceof SourceFailure && error.skipped ? "info" : "warn", "eczaneapi_failed", {
           provider: "EczaneAPI",
           province: cityName,
           errorKind: error instanceof SourceFailure ? error.kind : "upstream",

@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {getPharmacySource, PHARMACY_CHAMBERS, PHARMACY_SOURCE_PROVENANCE, VERIFIED_PHARMACY_DUTY_SOURCES} from '../lib/pharmacy-sources';
+import {CHAMBER_DUTY_PAGES} from '../lib/chamber-duty-pages';
+import {CHAMBER_PAGES} from '../lib/providers/chamber-pages';
 
 test('the official TEB snapshot contains all 81 provinces and 60 responsible chambers', () => {
   assert.equal(PHARMACY_CHAMBERS.length, 81);
@@ -49,16 +51,35 @@ test('current source links and the verified Konya and Gaziantep overrides are pr
 test('a shared chamber does not grant an unverified neighbouring duty-list override', () => {
   for (const [province, chamber] of [
     ['Kilis', 'Gaziantep Eczacı Odası'],
-    ['Bilecik', 'Eskişehir Eczacı Odası'],
-    ['Artvin', 'Trabzon Eczacı Odası'],
-    ['Gümüşhane', 'Trabzon Eczacı Odası'],
     ['Kırıkkale', 'Ankara Eczacı Odası'],
   ]) {
     const source = getPharmacySource(province);
     assert.equal(source.name, chamber);
     assert.equal(source.kind, 'chamber');
   }
-  assert.deepEqual(getPharmacySource('Rize'), {name: 'Rize Eczacı Odası', url: 'https://rizeeczaciodasi.org.tr/', kind: 'chamber'});
+  assert.deepEqual(getPharmacySource('Amasya'), {name: 'Amasya Eczacı Odası', url: 'https://amasyaeo.org.tr', kind: 'chamber'});
+});
+
+test('a neighbour\'s page counts only where the server reads this province from it', () => {
+  for (const [province, url, name] of [
+    ['Bilecik', 'https://www.eskisehireo.org.tr/nobetkarti', 'Eskişehir Eczacı Odası · Bilecik'],
+    ['Artvin', 'https://www.trabzoneczaciodasi.org.tr/nobetci-eczaneler/8', 'Trabzon Eczacı Odası · Artvin'],
+    ['Gümüşhane', 'https://www.trabzoneczaciodasi.org.tr/nobetci-eczaneler/29', 'Trabzon Eczacı Odası · Gümüşhane'],
+    ['Kars', 'https://www.erzurumeo.org.tr/nobetci-eczaneler/36', 'Erzurum Eczacı Odası · Kars'],
+  ]) {
+    assert.deepEqual(getPharmacySource(province), {name, url, kind: 'duty-list'});
+  }
+});
+
+test('a province the server reads from a chamber page links visitors to that list, not the home page', () => {
+  assert.deepEqual(getPharmacySource('Rize'), {name: 'Rize Eczacı Odası', url: 'https://rizeeczaciodasi.org.tr/nobetci-eczane', kind: 'duty-list'});
+  assert.deepEqual(getPharmacySource('Sivas'), {name: 'Sivas Eczacı Odası', url: 'https://sivaseo.org.tr/nobetci-eczaneler', kind: 'duty-list'});
+  for (const [slug, page] of Object.entries(CHAMBER_PAGES)) {
+    assert.deepEqual(CHAMBER_DUTY_PAGES[slug], {url: page.url, name: page.source}, slug);
+  }
+  assert.equal(Object.keys(CHAMBER_DUTY_PAGES).length, Object.keys(CHAMBER_PAGES).length);
+  const chamberOnly = PHARMACY_CHAMBERS.filter(row => getPharmacySource(row.province).kind === 'chamber').map(row => row.province);
+  assert.deepEqual(chamberOnly.sort(), ['Amasya', 'Kilis', 'Kırıkkale']);
 });
 
 test('unknown, missing and district-only values use the public TEB directory', () => {
