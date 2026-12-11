@@ -1,5 +1,6 @@
 import { getSystemStatusSnapshot } from "@/lib/status";
 import { getPrefetchState } from "@/lib/prefetch";
+import { getEczaneApiQuota } from "@/lib/providers/eczaneapi";
 
 export async function GET(request: Request) {
   const commit = process.env.RAILWAY_GIT_COMMIT_SHA;
@@ -29,6 +30,7 @@ export async function GET(request: Request) {
       freshness: snapshot.freshness,
       services: snapshot.services,
       prefetch: getPrefetchState(),
+      eczaneApi: await getEczaneApiQuota(),
     },
     { headers: { "Cache-Control": "no-store" } },
   );

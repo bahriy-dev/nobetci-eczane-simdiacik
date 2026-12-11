@@ -854,8 +854,13 @@ export function decodePage(bytes: ArrayBuffer, contentType: string) {
     : text;
 }
 
+/**
+ * A site that answers 403/429 refuses this server. It is left alone for six hours, by host: the
+ * pages of one site (Ordu's 19 district lists, Erzurum's five provinces) share one refusal, so one
+ * answer is enough. Nothing tries to get around the refusal.
+ */
+export const REFUSAL_PAUSE_MS = 6 * 60 * 60_000;
 const cacheMs = 10 * 60_000,
-  refusalPauseMs = 30 * 60_000,
   answerWithinMs = 11_000;
 const pageCache = new Map<string, { html: string; expires: number; fetched: number }>();
 const paused = new Map<string, number>();
@@ -883,12 +888,15 @@ async function fetchPage(url: string, form?: Record<string, string>, reuse = fal
 }
 
 async function download(url: string, form?: Record<string, string>) {
-  if ((paused.get(url) ?? 0) > Date.now()) {
-    recordProviderCall(new URL(url).host, { ok: false, durationMs: 0, errorKind: "rate-limited", status: 403 });
-    throw new SourceFailure("rate-limited");
+  const host = new URL(url).host;
+  const pausedUntil = paused.get(host) ?? 0;
+  if (pausedUntil > Date.now()) {
+    recordProviderCall(host, { ok: false, durationMs: 0, errorKind: "rate-limited", status: 403 });
+    const failure = new SourceFailure("rate-limited", undefined, Math.ceil((pausedUntil - Date.now()) / 1000));
+    failure.skipped = true;
+    throw failure;
   }
   const t0 = Date.now();
-  const host = new URL(url).host;
   let html: string;
   try {
     const response = await fetch(url, {
@@ -903,7 +911,7 @@ async function download(url: string, form?: Record<string, string>) {
       },
     });
     if (response.status === 403 || response.status === 429) {
-      paused.set(url, Date.now() + refusalPauseMs);
+      paused.set(host, Date.now() + REFUSAL_PAUSE_MS);
     }
     if (!response.ok) {
       throw new SourceFailure(response.status === 429 ? "rate-limited" : "upstream", response.status);
@@ -946,7 +954,7 @@ async function fetchSource(config: ChamberPage, now: Date, within: number) {
         pages.set(district, `<h2>${district}</h2>\n${await fetchPage(url, undefined, true)}`);
       } catch (error) {
         failure = error;
-        if (error instanceof SourceFailure && error.kind === "rate-limited") refused = true;
+        if (error instanceof SourceFailure && (error.kind === "rate-limited" || error.status === 403)) refused = true;
       }
     }
   };
