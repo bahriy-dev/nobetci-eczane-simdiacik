@@ -44,13 +44,13 @@ test("yesterday's stored answer already holds today's list, so no request is sen
 test('one 429 (monthly quota used up) pauses every province, and the pause is kept on disk',async()=>{
   const dir=mkdtempSync(join(tmpdir(),'eczaneapi-quota-'));
   const asked:string[]=[];
-  await withEnv({ECZANEAPI_KEY:'test-key',ECZANELER_API_KEY:undefined,ECZANEAPI_CACHE_DIR:dir,ECZANEAPI_PROVINCES:'yalova,amasya,ordu'},
+  await withEnv({ECZANEAPI_KEY:'test-key',ECZANELER_API_KEY:undefined,ECZANEAPI_CACHE_DIR:dir,ECZANEAPI_PROVINCES:'yalova,amasya,kilis'},
     (async(input:RequestInfo|URL)=>{const url=String(input);
       if(isEczaneApi(url)){asked.push(new URL(url).searchParams.get('city')!);return new Response('{"success":false}',{status:429});}
       if(url.includes('turkiyeapi'))return Response.json({},{status:500});
       return new Response('Forbidden',{status:403});}) as typeof fetch,
     async()=>{
-      for(const [city,lat,lng] of [['Yalova',40.65,29.27],['Amasya',40.65,35.83],['Ordu',40.98,37.88]] as const)
+      for(const [city,lat,lng] of [['Yalova',40.65,29.27],['Amasya',40.65,35.83],['Kilis',36.72,37.12]] as const)
         await pharmacyProvider.search(params(city,lat,lng)).catch(()=>undefined);
       assert.deepEqual(asked,['yalova']);
       const saved=JSON.parse(readFileSync(join(dir,'_quota.json'),'utf8')) as {pausedUntil:number;used:number};
