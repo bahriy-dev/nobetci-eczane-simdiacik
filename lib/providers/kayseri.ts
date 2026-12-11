@@ -10,6 +10,7 @@ import {
 } from "../places";
 import { validateCoordinateForProvince } from "../province-bounds";
 import { turkeyDay } from "../duty-day";
+import { httpFailure } from "../source-request";
 
 export const KAYSERI_SOURCE_URL = "https://cbs.kayseri.bel.tr/kayseri-nobetci-eczaneler";
 const mapEndpoint = "https://cbs.kayseri.bel.tr/KentRehberi.aspx/JSNobetciEczaneler";
@@ -269,7 +270,7 @@ async function publicResponse(url: string, signal: AbortSignal, init?: RequestIn
   const response = await fetch(url, { ...init, cache: "no-store", signal });
   if (response.status === 401 || response.status === 403)
     throw new KayseriAccessError("Kayseri Belediyesi nöbet kaynağına erişim reddedildi.");
-  if (!response.ok) throw new Error("Kayseri Belediyesi nöbet kaynağına ulaşılamadı.");
+  if (!response.ok) throw httpFailure(response);
   return response;
 }
 

@@ -78,6 +78,15 @@ function isRetryableFailure(failure: SourceFailure): boolean {
   return false;
 }
 
+/** Classifies a non-OK upstream response for providers that call fetch directly. */
+export function httpFailure(response: Response): SourceFailure {
+  return new SourceFailure(
+    response.status === 429 ? "rate-limited" : "upstream",
+    response.status,
+    parseRetryAfterSeconds(response.headers.get("Retry-After")),
+  );
+}
+
 export function parseRetryAfterSeconds(header: string | null): number | undefined {
   if (!header?.trim()) return undefined;
   const text = header.trim();
