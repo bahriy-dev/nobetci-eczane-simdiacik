@@ -78,7 +78,7 @@ function isRetryableFailure(failure: SourceFailure): boolean {
   return false;
 }
 
-function parseRetryAfterSeconds(header: string | null): number | undefined {
+export function parseRetryAfterSeconds(header: string | null): number | undefined {
   if (!header?.trim()) return undefined;
   const text = header.trim();
   if (/^\d+$/.test(text)) {

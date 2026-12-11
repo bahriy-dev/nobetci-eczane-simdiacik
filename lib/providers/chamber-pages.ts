@@ -6,7 +6,7 @@ import {
   type PlacesResult,
   type SearchParams,
 } from "../places";
-import { SourceFailure, classifySourceFailure } from "../source-request";
+import { SourceFailure, classifySourceFailure, parseRetryAfterSeconds } from "../source-request";
 import { activeDutyDates, dutyListEnds, turkeyDay, verifiedShiftStatus } from "../duty-day";
 import { listRegions } from "../regions";
 import { plateForCity } from "./eczaneler-org";
@@ -855,11 +855,59 @@ export function decodePage(bytes: ArrayBuffer, contentType: string) {
 }
 
 /**
- * A site that answers 403/429 refuses this server. It is left alone for six hours, by host: the
- * pages of one site (Ordu's 19 district lists, Erzurum's five provinces) share one refusal, so one
- * answer is enough. Nothing tries to get around the refusal.
+ * A site that answers 403/429 refuses this server. It is left alone, by host, until the next fixed
+ * window (09:15 or 18:15 Turkey time, at least an hour away, or later if the site's Retry-After says
+ * so): the pages of one site (Ordu's 19 district lists, Erzurum's five provinces) share one refusal,
+ * and a refusing site is asked at most twice a day. Requests stay honestly identified; nothing tries
+ * to get around the refusal. Each refusal logs what the site's answer says about itself once
+ * (chamber_refusal), so a deliberate block can be told from a rate limit.
  */
-export const REFUSAL_PAUSE_MS = 6 * 60 * 60_000;
+export const REFUSAL_WINDOWS_TR: readonly (readonly [number, number])[] = [[9, 15], [18, 15]];
+const REFUSAL_MIN_PAUSE_MS = 60 * 60_000;
+const TURKEY_OFFSET_MS = 3 * 60 * 60_000;
+
+/** The first refusal window at least an hour after `now` (Turkey has no daylight saving time). */
+export function nextRefusalWindow(now: number): number {
+  const earliest = now + REFUSAL_MIN_PAUSE_MS;
+  const local = new Date(earliest + TURKEY_OFFSET_MS);
+  const midnight = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()) - TURKEY_OFFSET_MS;
+  for (let day = 0; day < 2; day++) {
+    for (const [hour, minute] of REFUSAL_WINDOWS_TR) {
+      const at = midnight + day * 86_400_000 + (hour * 60 + minute) * 60_000;
+      if (at >= earliest) return at;
+    }
+  }
+  return earliest + 86_400_000;
+}
+
+const WAF_HEADERS: [string, string][] = [
+  ["cf-ray", "Cloudflare"],
+  ["cf-mitigated", "Cloudflare"],
+  ["x-sucuri-id", "Sucuri"],
+  ["x-iinfo", "Imperva"],
+  ["x-akamai-transformed", "Akamai"],
+  ["x-datadome", "DataDome"],
+];
+
+/** What a refusing site's answer says about itself: server software, a known filter, the page title. */
+export function refusalDetail(headers: Headers, body: string): string {
+  const parts: string[] = [];
+  const server = headers.get("server");
+  if (server) parts.push(`server=${server.slice(0, 40)}`);
+  const waf = WAF_HEADERS.find(([name]) => headers.has(name));
+  if (waf) parts.push(`filter=${waf[1]}`);
+  const retryAfter = headers.get("retry-after");
+  if (retryAfter) parts.push(`retry-after=${retryAfter.slice(0, 20)}`);
+  const title = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(body)?.[1];
+  const text = (title ?? body.replace(/<[^>]+>/g, " "))
+    .replace(/&[a-z#0-9]+;/gi, " ")
+    .replace(/[^\p{L}\p{N} .,:!?()'-]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 80);
+  if (text) parts.push(`${title !== undefined ? "title" : "text"}=${text}`);
+  return parts.join(" ") || "no identifying headers";
+}
 const cacheMs = 10 * 60_000,
   answerWithinMs = 11_000;
 const pageCache = new Map<string, { html: string; expires: number; fetched: number }>();
@@ -906,12 +954,22 @@ async function download(url: string, form?: Record<string, string>) {
       signal: AbortSignal.timeout(12_000),
       headers: {
         "User-Agent": "Mozilla/5.0 (compatible; SimdiAcik/1.0; +https://simdiacik.com)",
+        Accept: "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8",
         "Accept-Language": "tr",
         ...(form ? { "Content-Type": "application/x-www-form-urlencoded" } : {}),
       },
     });
     if (response.status === 403 || response.status === 429) {
-      paused.set(host, Date.now() + REFUSAL_PAUSE_MS);
+      const now = Date.now();
+      const retryAfter = parseRetryAfterSeconds(response.headers.get("retry-after"));
+      paused.set(host, Math.max(nextRefusalWindow(now), now + (retryAfter ?? 0) * 1000));
+      const body = await response.text().catch(() => "");
+      logEvent("warn", "chamber_refusal", {
+        provider: host,
+        status: response.status,
+        detail: refusalDetail(response.headers, body.slice(0, 20_000)),
+      });
+      throw new SourceFailure(response.status === 429 ? "rate-limited" : "upstream", response.status);
     }
     if (!response.ok) {
       throw new SourceFailure(response.status === 429 ? "rate-limited" : "upstream", response.status);

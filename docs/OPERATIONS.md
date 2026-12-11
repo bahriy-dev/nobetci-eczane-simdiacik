@@ -11,7 +11,9 @@
 - Ayarlar: `PREFETCH_START` (SS:DD), `PREFETCH_INTERVAL_HOURS` (1–24), `PREFETCH_DISABLED=1`.
 - Durum: `GET /api/health?detail=1` → `prefetch` alanı (sonraki çalışma, son çalışma özeti).
 - Elle tetikleme: `POST /api/cron/prefetch` + `Authorization: Bearer <PREFETCH_TOKEN veya REPORTS_ADMIN_TOKEN>`; anahtar tanımlı değilse uç 404 döner.
-- Sunucuyu 403/429 ile reddeden oda siteleri **6 saat, site (host) bazında** duraklatılır: bir sitenin bir sayfası reddettiyse aynı sitenin diğer sayfaları (Ordu'nun 19 ilçe listesi, Erzurum'un beş ili) sorulmaz. Ön-çekim bu reddi aşmaya çalışmaz. Bu iller `ECZANEAPI_PROVINCES=*` ile EczaneAPI yedeğine düşer.
+- Sunucuyu 403/429 ile reddeden oda siteleri **site (host) bazında, bir sonraki sabit pencereye kadar** (Türkiye saatiyle 09:15 veya 18:15; en az bir saat sonra, site Retry-After ile daha geç diyorsa o zaman) duraklatılır: reddeden bir siteye günde en fazla iki kez sorulur, aynı sitenin diğer sayfaları (Ordu'nun 19 ilçe listesi, Erzurum'un beş ili) da beklenir. İstekler her zaman `SimdiAcik/1.0` adıyla kendini tanıtır; ön-çekim reddi aşmaya çalışmaz (tarayıcı taklidi, vekil sunucu, IP değiştirme yok). Bu iller `ECZANEAPI_PROVINCES=*` ile EczaneAPI yedeğine düşer.
+- Her ret bir kez `chamber_refusal` olarak kaydedilir: sitenin cevabındaki sunucu adı, tanınan bir filtre (Cloudflare, Sucuri, Imperva…), Retry-After ve sayfa başlığı. Bu kayıt, reddin bilinçli bir engel mi yoksa sıklık sınırı mı olduğunu ayırmaya yarar.
+- Sunucu bir ilin listesini okuyamadığında ziyaretçiye, sunucunun o ili okuduğu resmî nöbet sayfası (`lib/chamber-duty-pages.ts`) doğrudan açılır; odanın ana sayfasına gönderilmez. Liste ziyaretçinin kendi tarayıcısında, sitenin herkese açık sayfası olarak açılır.
 
 ## EczaneAPI kotası
 

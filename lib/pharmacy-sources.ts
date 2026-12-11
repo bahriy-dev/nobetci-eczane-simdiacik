@@ -1,3 +1,5 @@
+import {CHAMBER_DUTY_PAGES} from './chamber-duty-pages';
+
 export type PharmacySource = {
   name: string;
   url: string;
@@ -146,7 +148,10 @@ function normalizeCity(city: string): string {
 const chambersByCity = new Map(PHARMACY_CHAMBERS.map(chamber => [normalizeCity(chamber.province), chamber]));
 const dutyListsByProvince = new Map(VERIFIED_PHARMACY_DUTY_SOURCES.map(source => [source.provinceId, source]));
 
-/** Resolve only an exact province name; shared chamber membership does not imply shared duty coverage. */
+/**
+ * Resolve only an exact province name; shared chamber membership does not imply shared duty coverage.
+ * A neighbour's page counts only where the chamber page table reads this province from it.
+ */
 export function getPharmacySource(city?: string | null): PharmacySource {
   const chamber = chambersByCity.get(normalizeCity(city ?? ''));
   if (!chamber) {
@@ -154,5 +159,9 @@ export function getPharmacySource(city?: string | null): PharmacySource {
   }
   const dutyList = dutyListsByProvince.get(chamber.provinceId);
   if (dutyList) return {name: dutyList.name, url: dutyList.url, kind: 'duty-list'};
+  // The province's own page that this server reads it from: when the server is refused, the visitor
+  // opens the same official list in their own browser instead of the chamber's home page.
+  const page = CHAMBER_DUTY_PAGES[normalizeCity(chamber.province)];
+  if (page) return {name: page.name, url: page.url, kind: 'duty-list'};
   return {name: chamber.chamber, url: chamber.url, kind: 'chamber'};
 }
