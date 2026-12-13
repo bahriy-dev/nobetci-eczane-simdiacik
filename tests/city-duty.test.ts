@@ -11,7 +11,6 @@ test('guide pages share one province read for a minute instead of refetching per
   let clock=1_000_000,calls=0;
   const duty=createDutyCache(async()=>{calls++;return list(clock+300_000,'v'+calls);},{now:()=>clock});
   const first=await duty('Ankara');
-  // 25 Ankara district pages crawled within the minute: one upstream read.
   for(let i=0;i<25;i++)assert.equal(await duty('ankara'),first);
   assert.equal(calls,1);
   clock+=60_001;
@@ -53,6 +52,20 @@ test('failures, null and empty answers are not kept: the next view asks again',a
   assert.deepEqual((await duty('İzmir'))?.places,[]);
   assert.ok(await duty('İzmir'));
   assert.equal(calls,4);
+});
+
+test('unsupported coverage results are not cached',async()=>{
+  let calls=0;
+  const duty=createDutyCache(async()=>{
+    calls++;
+    const result=list(Date.now()+300_000);
+    return calls===1 ? {...result,coverageStatus:'unsupported'} : result;
+  });
+  const first=await duty('Ankara');
+  assert.equal(first?.coverageStatus,'unsupported');
+  const second=await duty('Ankara');
+  assert.notEqual(second,first);
+  assert.equal(calls,2);
 });
 
 test('the cache stays bounded',async()=>{
