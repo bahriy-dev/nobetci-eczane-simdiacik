@@ -5,6 +5,7 @@ import type {PlacesResult} from '../lib/places';
 
 const list=(verifiedUntil:number,id='a'):PlacesResult=>({source:'Test',fetchedAt:new Date(0).toISOString(),
   places:[{id,name:'ECZANE',category:'Eczane',lat:39.9,lng:32.8,address:'Kızılay · Çankaya',status:'unknown',allDay:false,duty:true,distance:1,verifiedUntil:new Date(verifiedUntil).toISOString()}]} as PlacesResult);
+const empty=():PlacesResult=>({source:'Test',fetchedAt:new Date(0).toISOString(),places:[]} as PlacesResult);
 
 test('guide pages share one province read for a minute instead of refetching per view',async()=>{
   let clock=1_000_000,calls=0;
@@ -38,13 +39,20 @@ test('a list is never kept past its own verifiedUntil',async()=>{
   assert.equal(calls,2);
 });
 
-test('failures and empty answers are not kept: the next view asks again',async()=>{
+test('failures, null and empty answers are not kept: the next view asks again',async()=>{
   let calls=0;
-  const duty=createDutyCache(async()=>{calls++;if(calls===1)throw new Error('kaynak yanıt vermedi');if(calls===2)return null;return list(Date.now()+300_000);});
+  const duty=createDutyCache(async()=>{
+    calls++;
+    if(calls===1)throw new Error('kaynak yanıt vermedi');
+    if(calls===2)return null;
+    if(calls===3)return empty();
+    return list(Date.now()+300_000);
+  });
   assert.equal(await duty('İzmir'),null);
   assert.equal(await duty('İzmir'),null);
+  assert.deepEqual((await duty('İzmir'))?.places,[]);
   assert.ok(await duty('İzmir'));
-  assert.equal(calls,3);
+  assert.equal(calls,4);
 });
 
 test('the cache stays bounded',async()=>{
