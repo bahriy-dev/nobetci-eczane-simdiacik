@@ -26,7 +26,8 @@ export function createDutyCache(
     if (running) return running;
     const request = load(name)
       .then((value) => {
-        if (!value) return value;
+        // Empty provider responses are transient too; do not hide a recovered source for the TTL.
+        if (!value || value.places.length === 0) return value;
         const at = now();
         const until = value.places.map((place) => Date.parse(place.verifiedUntil ?? "")).filter(Number.isFinite);
         const expires = Math.min(at + ttlMs, ...until);
